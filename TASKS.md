@@ -12,6 +12,7 @@ Shared backlog (versioned). Private personal tasks go in `TASKS.<you>.local.md`
 ## Doing
 
 ## Done
+- [x] [chino-app] Clase 7: presentarse (nombre, nacionalidad, ocupación) y verbo 做 en apuntes
 - [x] [chino-app] Clase 6: 一个 como «un / una» (apuntes, regla y 2 oraciones del drill «Contar»)
 - [x] [chino-app] Clase 6: clasificadores 个 y 只 (material, quiz +7, drill «Contar»)
 - [x] [chino-app] Clase 6: quiz de 15 (orden S+V+O, 吗, significado y pronunciación con audio)
