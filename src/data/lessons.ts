@@ -2014,5 +2014,35 @@ export const LESSON_MATERIALS: LessonMaterial[] = [
       "一个 funciona como «un / una»: 我去一个学校 = voy a una escuela. Sin 一个, 我去学校 ya se entiende como «voy a la escuela».",
       "Para «dos» se cuenta con 两, no con 二: 两个人."
     ]
+  },
+  {
+    id: "mat-clase-07",
+    lesson_number: 7,
+    title: "Clase 7: Presentarse en chino — nombre, nacionalidad y ocupación",
+    summary: "Las tres preguntas para presentarse: ¿cómo te llamás? (你叫什么名字？), ¿de qué país sos? (你是哪国人？) y ¿a qué te dedicás? (你做什么工作？), con el verbo 做 (hacer).",
+    sections: [
+      {
+        title: "1. Presentarse — las tres preguntas",
+        description: "La palabra que pregunta (什么 / 哪) va en el mismo lugar que la respuesta.",
+        items: [
+          { pinyin: "Nǐ jiào shénme míngzi?", hanzi: "你叫什么名字？", type: "Nombre", pronunciation: "ni diau shen-me ming-dsɨ (literal: vos llamarte qué nombre)", meaning: "¿Cómo te llamás?" },
+          { pinyin: "Nǐ shì nǎ guó rén?", hanzi: "你是哪国人？", type: "Nacionalidad", pronunciation: "ni shr na guo zhen (literal: vos sos persona de qué país)", meaning: "¿De qué país sos?" },
+          { pinyin: "Nǐ zuò shénme gōngzuò?", hanzi: "你做什么工作？", type: "Ocupación", pronunciation: "ni dsuo shen-me gung-dsuo (literal: vos hacés qué trabajo)", meaning: "¿A qué te dedicás?" }
+        ]
+      },
+      {
+        title: "2. El verbo 做 — hacer",
+        items: [
+          { pinyin: "zuò", hanzi: "做", type: "Verbo", pronunciation: "dsuo (4to tono)", meaning: "Hacer" },
+          { pinyin: "gōngzuò", hanzi: "工作", type: "Sustantivo", pronunciation: "gung-dsuo (1er + 4to)", meaning: "Trabajo" },
+          { pinyin: "Nǐ zuò shénme?", hanzi: "你做什么？", type: "Pregunta", pronunciation: "ni dsuo shen-me", meaning: "¿Qué hacés?" }
+        ]
+      }
+    ],
+    grammar_tips: [
+      "La pregunta de ocupación va con 做, pero la respuesta va con 是: 你做什么工作？→ 我是程序员。",
+      "做 (zuò, hacer) suena igual que 坐 (zuò, sentarse): se distinguen por el carácter.",
+      "En la slide, la línea azul (Ni yiao yenma mingsi) es una ayuda de pronunciación, no pinyin."
+    ]
   }
 ];
