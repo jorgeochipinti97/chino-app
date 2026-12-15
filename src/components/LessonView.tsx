@@ -81,6 +81,13 @@ export const LessonView: React.FC<{ lessonNumber: number }> = ({ lessonNumber })
           {material.title.replace(/^Clase\s*\d+\s*:\s*/i, "")}
         </h1>
 
+        <Link
+          href={`${lessonHref(lessonNumber)}/practicar`}
+          className="flex items-center justify-center w-full sm:w-auto sm:inline-flex px-6 min-h-12 rounded-2xl bg-teal-500 border-b-4 border-teal-700 text-white font-extrabold uppercase tracking-wide active:translate-y-0.5 transition-transform"
+        >
+          Practicar
+        </Link>
+
         {/* Secciones de la clase */}
         <div className="flex flex-wrap gap-2">
           {sections.map(({ key, count }) => {
