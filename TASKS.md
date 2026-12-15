@@ -10,6 +10,7 @@ Shared backlog (versioned). Private personal tasks go in `TASKS.<you>.local.md`
 <!-- Agreed work, ready to pick up. -->
 
 ## Doing
+- [ ] [chino-app] Práctica tipo Duolingo: esqueleto hecho en `feat/practica-sesion`; falta tonos, diálogos, números, audio ElevenLabs y sacar Trazos
 
 ## Done
 - [x] [chino-app] Clase 7: presentarse (nombre, nacionalidad, ocupación) y verbo 做 en apuntes
