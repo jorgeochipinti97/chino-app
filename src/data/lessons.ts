@@ -2044,5 +2044,83 @@ export const LESSON_MATERIALS: LessonMaterial[] = [
       "做 (zuò, hacer) suena igual que 坐 (zuò, sentarse): se distinguen por el carácter.",
       "En la slide, la línea azul (Ni yiao yenma mingsi) es una ayuda de pronunciación, no pinyin."
     ]
+  },
+  {
+    id: "mat-clase-08",
+    lesson_number: 8,
+    title: "Clase 8: Conocer y poder — 认识你很高兴 y 可以 / 会 / 能 / 可能",
+    summary: "Diálogo de la lección 4 del libro: pedir permiso para pasar (可以进来吗？), presentar a alguien (这是我朋友), preguntar el apellido con respeto (您贵姓？), responder con 姓 / 叫 y decir «encantado de conocerte». Además, los cuatro verbos de «poder»: 可以 (permiso), 会 (habilidad), 能 (capacidad) y 可能 (posibilidad).",
+    sections: [
+      {
+        title: "1. El diálogo",
+        description: "Lin Na lleva a su amigo periodista, Lu Yuping, a conocer al profesor Yang.",
+        items: [
+          { pinyin: "Kěyǐ jìnlái ma?", hanzi: "可以进来吗？", type: "Lín Nà", pronunciation: "keiyi inlai ma", meaning: "¿Puedo pasar?" },
+          { pinyin: "Qǐng jìn!", hanzi: "请进！", type: "Profesor", pronunciation: "ching yin", meaning: "¡Pase!" },
+          { pinyin: "Yáng lǎoshī, nín hǎo.", hanzi: "杨老师，您好。", type: "Lín Nà", pronunciation: "yang laoshi, nin jao", meaning: "Hola, profesor Yang." },
+          { pinyin: "Zhè shì wǒ péngyou, tā shì jìzhě.", hanzi: "这是我朋友，他是记者。", type: "Lín Nà", pronunciation: "ye shi uo pengiou, ta shi yiche", meaning: "Este es mi amigo, él es periodista." },
+          { pinyin: "Qǐngwèn, nín guìxìng?", hanzi: "请问，您贵姓？", type: "Profesor", pronunciation: "chinwen nin gueiying", meaning: "Disculpe, ¿cuál es su (honorable) apellido?" },
+          { pinyin: "Wǒ xìng Lù, jiào Lù Yǔpíng.", hanzi: "我姓陆，叫陆雨平。", type: "Lù Yǔpíng", pronunciation: "uo ying lu, yiao lu yuping", meaning: "Me apellido Lu, me llamo Lu Yuping." },
+          { pinyin: "Nǐ hǎo, Lù xiānsheng, rènshi nǐ hěn gāoxìng.", hanzi: "你好，陆先生，认识你很高兴。", type: "Profesor", pronunciation: "ni jao, lu shiensheng, renshi ni jen gaoying", meaning: "Hola, señor Lu, encantado de conocerlo." },
+          { pinyin: "Yáng lǎoshī, rènshi nín, wǒ yě hěn gāoxìng.", hanzi: "杨老师，认识您，我也很高兴。", type: "Lù Yǔpíng", pronunciation: "yang laoshi, renshi nin, uo ye jen gaoying", meaning: "Profesor Yang, yo también estoy encantado de conocerlo." }
+        ]
+      },
+      {
+        title: "2. Vocabulario nuevo",
+        items: [
+          { pinyin: "kěyǐ", hanzi: "可以", type: "Verbo modal", pronunciation: "keiyi (3er + 3er → ké yǐ)", meaning: "Poder (tener permiso)" },
+          { pinyin: "jìnlái", hanzi: "进来", type: "Verbo", pronunciation: "yin-lai", meaning: "Entrar, pasar (hacia acá)" },
+          { pinyin: "qǐng", hanzi: "请", type: "Verbo", pronunciation: "ching", meaning: "Por favor / invitar a" },
+          { pinyin: "qǐngwèn", hanzi: "请问", type: "Expresión", pronunciation: "ching-wen", meaning: "Disculpe, una pregunta" },
+          { pinyin: "zhè", hanzi: "这", type: "Pronombre", pronunciation: "ye", meaning: "Este / esto" },
+          { pinyin: "péngyou", hanzi: "朋友", type: "Sustantivo", pronunciation: "peng-iou", meaning: "Amigo" },
+          { pinyin: "jìzhě", hanzi: "记者", type: "Sustantivo", pronunciation: "yi-che", meaning: "Periodista" },
+          { pinyin: "guìxìng", hanzi: "贵姓", type: "Expresión", pronunciation: "guei-ying", meaning: "Su (honorable) apellido" },
+          { pinyin: "xìng", hanzi: "姓", type: "Verbo", pronunciation: "ying", meaning: "Apellidarse" },
+          { pinyin: "jiào", hanzi: "叫", type: "Verbo", pronunciation: "yiao", meaning: "Llamarse" },
+          { pinyin: "xiānsheng", hanzi: "先生", type: "Sustantivo", pronunciation: "shien-sheng", meaning: "Señor" },
+          { pinyin: "rènshi", hanzi: "认识", type: "Verbo", pronunciation: "ren-shi", meaning: "Conocer (a alguien)" },
+          { pinyin: "gāoxìng", hanzi: "高兴", type: "Adjetivo", pronunciation: "gao-ying", meaning: "Contento" },
+          { pinyin: "Rènshi nǐ hěn gāoxìng.", hanzi: "认识你很高兴。", type: "Expresión", pronunciation: "renshi ni jen gaoying", meaning: "Encantado de conocerte." }
+        ]
+      },
+      {
+        title: "3. 认识 rènshi — conocer",
+        description: "Se usa SOLO para conocer personas o lugares, nunca cosas. Es transitivo: alguien conoce a alguien. También vale para conocer por primera vez.",
+        items: [
+          { pinyin: "Hěn gāoxìng rènshi nǐ.", hanzi: "很高兴认识你。", type: "Expresión", pronunciation: "jen gaoying renshi ni", meaning: "Encantado de conocerte." },
+          { pinyin: "Wǒ rènshi nǐ.", hanzi: "我认识你。", type: "Ejemplo", pronunciation: "uo renyi ni", meaning: "Yo te conozco." },
+          { pinyin: "Nǐ rènshi wǒ.", hanzi: "你认识我。", type: "Ejemplo", pronunciation: "ni renyi uo", meaning: "Vos me conocés." },
+          { pinyin: "Tā bù rènshi wǒ.", hanzi: "他不认识我。", type: "Negación", pronunciation: "ta bu renyi uo", meaning: "Él no me conoce." }
+        ]
+      },
+      {
+        title: "4. «Poder» en chino — 可以 / 会 / 能 / 可能",
+        description: "En español es un solo verbo; en chino depende de si es permiso, habilidad aprendida, capacidad o posibilidad.",
+        items: [
+          { pinyin: "kěyǐ", hanzi: "可以", type: "Permiso / cortesía", pronunciation: "ké-yi", meaning: "Puedo (me dejan)" },
+          { pinyin: "Bàba, wǒ kěyǐ hē kāfēi ma?", hanzi: "爸爸，我可以喝咖啡吗？", type: "Ejemplo 可以", pronunciation: "baba, uo keyi je kafei ma", meaning: "Papá, ¿puedo tomar café?" },
+          { pinyin: "huì", hanzi: "会", type: "Habilidad", pronunciation: "juei", meaning: "Sé (hacer algo aprendido)" },
+          { pinyin: "Wǒ huì shuō Hànyǔ.", hanzi: "我会说汉语。", type: "Ejemplo 会", pronunciation: "uo juei shuo janiu", meaning: "Sé / puedo hablar chino." },
+          { pinyin: "néng", hanzi: "能", type: "Capacidad", pronunciation: "neng", meaning: "Puedo (capacidad física o intelectual)" },
+          { pinyin: "Wǒ néng qù.", hanzi: "我能去。", type: "Ejemplo 能", pronunciation: "uo neng chü", meaning: "Yo puedo ir." },
+          { pinyin: "kěnéng", hanzi: "可能", type: "Posibilidad", pronunciation: "ke-neng", meaning: "Posible / tal vez (depende de las circunstancias)" },
+          { pinyin: "Xià yǔ, wǒ bù kěnéng qù.", hanzi: "下雨，我不可能去。", type: "Ejemplo 可能", pronunciation: "shia iü, uo bu keneng chü", meaning: "Llueve, no puedo ir (no depende de vos)." }
+        ]
+      }
+    ],
+    grammar_tips: [
+      "您贵姓？pregunta el apellido con respeto. Se contesta con 我姓…, nunca con 我贵姓 (贵 es para el otro, no para uno mismo).",
+      "姓 = apellido, 叫 = nombre completo: 我姓陆，叫陆雨平。En chino el apellido va primero.",
+      "El título va después del apellido: 杨老师 (profesor Yang), 陆先生 (señor Lu).",
+      "这是… presenta a alguien: 这是我朋友 = este es mi amigo.",
+      "Para responder «yo también», 也 va antes de 很: 我也很高兴。",
+      "认识 es solo para personas o lugares, no para cosas. 很高兴认识你 y 认识你很高兴 significan lo mismo: «encantado de conocerte».",
+      "Para negar 认识, 不 va adelante: 他不认识我。",
+      "«Poder» según el caso: 可以 = me dejan, 会 = lo aprendí, 能 = soy capaz, 可能 = es posible.",
+      "会 es para lo que se aprende (idiomas, nadar, manejar): 我会说汉语, no 我能说汉语 para decir que sabés chino.",
+      "Para negar, 不 va antes del verbo de «poder»: 我不可能去。",
+      "La slide escribe 他是者, pero el pinyin dice jìzhě: es 他是记者 (le falta el 记)."
+    ]
   }
 ];
