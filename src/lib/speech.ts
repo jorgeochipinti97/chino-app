@@ -1,4 +1,9 @@
-export function speakChinese(text: string, rate: number = 0.85) {
+import audioManifest from "@/data/audio-manifest.json";
+
+let currentAudio: HTMLAudioElement | null = null;
+
+/** `voice` "b" = segunda voz de los diálogos (femenina); sin mp3 para esa voz, usa la principal. */
+export function speakChinese(text: string, rate: number = 0.85, voice: "a" | "b" = "a") {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     console.warn("Speech synthesis not supported in this browser.");
     return;
@@ -22,6 +27,17 @@ export function speakChinese(text: string, rate: number = 0.85) {
   if (!textToSpeak) return;
 
   window.speechSynthesis.cancel(); // Stop any pending speech
+  currentAudio?.pause();
+
+  // Audio pregenerado con ElevenLabs (scripts/generate-audio.mjs); si no está, voz del sistema.
+  const manifest = audioManifest as Record<string, string>;
+  const file = (voice === "b" && manifest[`b|${textToSpeak}`]) || manifest[textToSpeak];
+  if (file) {
+    currentAudio = new Audio(`/audio/${file}`);
+    currentAudio.playbackRate = rate < 0.85 ? 0.75 : 1;
+    currentAudio.play().catch(() => {});
+    return;
+  }
 
   const utterance = new SpeechSynthesisUtterance(textToSpeak);
   utterance.lang = "zh-CN";
