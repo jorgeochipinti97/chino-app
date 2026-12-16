@@ -10,7 +10,8 @@ export interface PracticeWord {
   lessonNumber: number;
 }
 
-export type ExerciseKind = "listen" | "meaning" | "hanzi" | "reply";
+/** "intro" no se responde: es la tarjeta que enseña una palabra nueva antes de preguntarla. */
+export type ExerciseKind = "intro" | "listen" | "meaning" | "hanzi" | "reply";
 
 /** La línea del diálogo a la que hay que responder. */
 export interface DialoguePrompt {
@@ -39,6 +40,8 @@ export interface Exercise {
 export const SESSION_SIZE = 10;
 /** Cuántos ejercicios de diálogo entran como máximo en una sesión. */
 export const MAX_REPLIES = 3;
+/** Palabras nuevas por sesión: cada una se enseña y se pregunta dos veces. */
+export const NEW_PER_SESSION = 3;
 
 /** Solo hanzi y puntuación china: así el ítem se puede mostrar, leer en voz alta y comparar. */
 const PURE_HANZI = /^[一-鿿，。？！、]+$/;
@@ -170,9 +173,17 @@ const LAST_LESSON = Math.max(...LESSON_MATERIALS.map((m) => m.lesson_number));
  * Sin `lessonNumber`, la sesión mezcla todo el curso (la práctica principal, como Duolingo);
  * con él, solo esa clase.
  */
-export function buildSession(lessonNumber?: number, size: number = SESSION_SIZE): Exercise[] {
+/**
+ * `seen` = palabras que el alumno ya vio en una tarjeta. Las que no, entran de a NEW_PER_SESSION:
+ * primero la tarjeta y enseguida una pregunta, y otra más adelante. El resto de la sesión es
+ * repaso de lo ya visto. Sin `seen`, todo se trata como visto.
+ */
+export function buildSession(lessonNumber?: number, size: number = SESSION_SIZE, seen?: Set<string>): Exercise[] {
   const upTo = lessonNumber ?? LAST_LESSON;
-  const words = lessonNumber ? wordsOf(lessonNumber) : wordsUpTo(LAST_LESSON);
+  // Una palabra repetida en varias clases (你好 está en la 2 y en la 5) cuenta en la primera.
+  const words = (lessonNumber ? wordsOf(lessonNumber) : wordsUpTo(LAST_LESSON)).filter(
+    (w, i, all) => all.findIndex((o) => strip(o.hanzi) === strip(w.hanzi)) === i
+  );
   const allReplies = lessonNumber
     ? replyExercises(lessonNumber)
     : LESSON_MATERIALS.flatMap((m) => replyExercises(m.lesson_number));
@@ -180,10 +191,19 @@ export function buildSession(lessonNumber?: number, size: number = SESSION_SIZE)
   const pool = wordsUpTo(upTo);
   const kinds: ExerciseKind[] = ["listen", "meaning", "hanzi"];
 
-  const targets: PracticeWord[] = [];
-  while (targets.length < size) targets.push(...shuffle(words));
+  // Nuevas en el orden del curso (se aprende primero lo de las primeras clases).
+  const fresh = seen ? words.filter((w) => !seen.has(w.hanzi)).slice(0, NEW_PER_SESSION) : [];
+  const known = seen ? words.filter((w) => seen.has(w.hanzi)) : words;
 
-  const exercises = targets.slice(0, size).flatMap((word, i) => {
+  // Diálogos solo de las clases a las que ya llegó: nada de clase 7 en la primera sesión.
+  const reach = Math.max(0, ...[...fresh, ...known].map((w) => w.lessonNumber));
+  const replies = shuffle(allReplies.filter((r) => r.word.lessonNumber <= reach)).slice(0, MAX_REPLIES);
+  const slots = size - replies.length;
+
+  const targets: PracticeWord[] = fresh.flatMap((w) => [w, w]);
+  while (known.length > 0 && targets.length < slots) targets.push(...shuffle(known));
+
+  const exercises = targets.slice(0, Math.max(slots, fresh.length * 2)).flatMap((word, i) => {
     const kind = kinds[i % kinds.length];
     const field = kind === "meaning" ? "meaning" : "hanzi";
     const distractors = pickDistractors(word, pool, field);
@@ -197,6 +217,15 @@ export function buildSession(lessonNumber?: number, size: number = SESSION_SIZE)
     }
     return [exercise];
   });
-  const replies = shuffle(allReplies).slice(0, MAX_REPLIES);
-  return shuffle([...exercises.slice(0, size - replies.length), ...replies]);
+
+  // Cada nueva: tarjeta + primera pregunta al principio; la segunda pregunta va mezclada después.
+  const front: Exercise[] = [];
+  const rest: Exercise[] = [...replies];
+  for (const ex of exercises) {
+    const isFresh = fresh.includes(ex.word);
+    if (isFresh && !front.some((f) => f.word === ex.word)) {
+      front.push({ id: `intro-${ex.word.hanzi}`, kind: "intro", word: ex.word, answer: "", options: [] }, ex);
+    } else rest.push(ex);
+  }
+  return [...front, ...shuffle(rest)];
 }
