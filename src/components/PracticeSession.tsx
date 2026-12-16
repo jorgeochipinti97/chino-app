@@ -14,6 +14,9 @@ const PROMPT: Record<Exercise["kind"], string> = {
   reply: "Elegí la respuesta",
 };
 
+const PINYIN_KEY = "practice-show-pinyin";
+const MEANING_KEY = "practice-show-meaning";
+
 /** Sesión tipo Duolingo: una consigna por pantalla, comprobar, y lo que fallás vuelve al final. */
 /** Sin `lessonNumber` practica todo el curso mezclado y sale a la home. */
 export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNumber }) => {
@@ -25,6 +28,18 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
   const [selected, setSelected] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [firstTryWrong, setFirstTryWrong] = useState<Set<string>>(new Set());
+  // Pinyin opcional, recordado entre sesiones. Se lee en el cliente para no romper la hidratación.
+  const [showPinyin, setShowPinyin] = useState(false);
+  const [showMeaning, setShowMeaning] = useState(false);
+  useEffect(() => {
+    setShowPinyin(localStorage.getItem(PINYIN_KEY) === "1");
+    setShowMeaning(localStorage.getItem(MEANING_KEY) === "1");
+  }, []);
+  const toggle = (key: string, set: React.Dispatch<React.SetStateAction<boolean>>) =>
+    set((on) => {
+      localStorage.setItem(key, on ? "0" : "1");
+      return !on;
+    });
 
   const start = useCallback(() => {
     const session = buildSession(lessonNumber);
@@ -126,6 +141,24 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
             style={{ width: `${progress * 100}%` }}
           />
         </div>
+        {/* Ayudas configurables, se recuerdan entre sesiones */}
+        {[
+          { on: showPinyin, label: "pīn", title: "pinyin", act: () => toggle(PINYIN_KEY, setShowPinyin) },
+          { on: showMeaning, label: "ES", title: "traducción", act: () => toggle(MEANING_KEY, setShowMeaning) },
+        ].map(({ on, label, title, act }) => (
+          <button
+            key={label}
+            type="button"
+            onClick={act}
+            aria-pressed={on}
+            aria-label={`${on ? "Ocultar" : "Mostrar"} ${title}`}
+            className={`min-w-11 h-11 px-2 rounded-xl text-xs font-extrabold transition-colors ${
+              on ? "bg-teal-500 text-white" : "text-text-muted border border-border"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {/* Consigna */}
@@ -149,7 +182,10 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
             onClick={() => speakChinese(ex.word.hanzi)}
             className="flex items-center gap-3 mx-auto"
           >
-            <span className="text-5xl font-bold text-foreground">{ex.word.hanzi}</span>
+            <span className="flex flex-col items-center">
+              <span className="text-5xl font-bold text-foreground">{ex.word.hanzi}</span>
+              {showPinyin && <span className="mt-1 text-base text-text-muted">{ex.word.pinyin}</span>}
+            </span>
             <Volume2 className="w-6 h-6 text-teal-500 shrink-0" />
           </button>
         )}
@@ -165,7 +201,8 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
             </span>
             <span className="rounded-2xl rounded-tl-sm border-2 border-border bg-bg-card px-4 py-3">
               <span className="block text-2xl font-bold text-foreground">{ex.prompt.hanzi}</span>
-              <span className="block text-sm text-text-muted">{ex.prompt.pinyin}</span>
+              {showPinyin && <span className="block text-sm text-text-muted">{ex.prompt.pinyin}</span>}
+              {showMeaning && <span className="block text-sm text-text-muted italic">{ex.prompt.meaning}</span>}
             </span>
           </button>
         )}
@@ -202,7 +239,16 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
                         : "border-border bg-bg-card text-foreground"
                 }`}
               >
-                {option}
+                <span className="block">{option}</span>
+                {/* Pinyin antes de responder si está activado; al comprobar, pinyin + traducción de todas */}
+                {(showPinyin || checked) && ex.optionPinyin?.[option] && (
+                  <span className="block text-sm font-medium text-text-muted">{ex.optionPinyin[option]}</span>
+                )}
+                {checked && ex.optionMeaning && (
+                  <span className="block text-sm font-normal text-text-muted italic">
+                    {ex.optionMeaning[option] || "Mal armada"}
+                  </span>
+                )}
               </button>
             );
           })}

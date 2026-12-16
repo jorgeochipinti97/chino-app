@@ -1,5 +1,6 @@
 import { LESSON_MATERIALS } from "@/data/lessons";
 import { DIALOGUES, speakerOf } from "@/data/dialogues";
+import { pinyinFor } from "@/lib/pinyin";
 
 /** Una palabra o frase de los apuntes que sirve para practicar. */
 export interface PracticeWord {
@@ -26,6 +27,10 @@ export interface Exercise {
   word: PracticeWord;
   prompt?: DialoguePrompt;
   answerSpeaker?: "a" | "b";
+  /** Pinyin de cada opción en hanzi; solo si TODAS lo tienen, para que no delate la correcta. */
+  optionPinyin?: Record<string, string>;
+  /** Traducción de las opciones en hanzi, para mostrar DESPUÉS de comprobar. Las trampas no tienen. */
+  optionMeaning?: Record<string, string>;
   /** Opciones ya mezcladas; la correcta es `answer`. */
   options: string[];
   answer: string;
@@ -42,7 +47,19 @@ const strip = (h: string) => h.replace(/[，。？！、]/g, "");
 /** Partículas, adverbios y clasificadores: en los apuntes su "significado" es una explicación, no una traducción. */
 const GRAMMAR_TYPE = /partícula|adverbio|clasificador/i;
 /** "También — va ANTES del adjetivo…" → "También": la explicación delata la opción. */
+const NUMBER = /^[零一二三四五六七八九十]+$/;
 const cleanMeaning = (m: string) => m.split(" — ")[0].trim();
+
+/** Todas las opciones con pinyin, o ninguna. */
+function pinyinMap(options: string[], read: (hanzi: string) => string | undefined): Record<string, string> | undefined {
+  const map: Record<string, string> = {};
+  for (const o of options) {
+    const p = read(o);
+    if (!p) return undefined;
+    map[o] = p;
+  }
+  return map;
+}
 
 function shuffle<T>(items: T[]): T[] {
   const copy = [...items];
@@ -63,6 +80,8 @@ export function wordsOf(lessonNumber: number): PracticeWord[] {
     for (const item of section.items) {
       if (!PURE_HANZI.test(item.hanzi) || seen.has(strip(item.hanzi))) continue;
       if (item.type && GRAMMAR_TYPE.test(item.type)) continue;
+      // Los números (四十八…) se practican en su tab: en la sesión se comían la clase 4.
+      if (NUMBER.test(strip(item.hanzi))) continue;
       seen.add(strip(item.hanzi));
       words.push({ hanzi: item.hanzi, pinyin: item.pinyin, meaning: cleanMeaning(item.meaning), lessonNumber });
     }
@@ -120,9 +139,13 @@ export function replyExercises(lessonNumber: number): Exercise[] {
       const candidates = shuffle(answers.filter((a) => a.topic !== line.topic)).sort(
         (a, b) => (a.lessonNumber === lessonNumber ? 0 : 1) - (b.lessonNumber === lessonNumber ? 0 : 1)
       );
+      const optionMeaning: Record<string, string> = { [next.hanzi]: next.meaning };
       for (const a of candidates) {
         if (distractors.length >= 3) break;
-        if (a.line.hanzi !== next.hanzi && !distractors.includes(a.line.hanzi)) distractors.push(a.line.hanzi);
+        if (a.line.hanzi !== next.hanzi && !distractors.includes(a.line.hanzi)) {
+          distractors.push(a.line.hanzi);
+          optionMeaning[a.line.hanzi] = a.line.meaning;
+        }
       }
       if (distractors.length < 3) return [];
       const exercise: Exercise = {
@@ -133,16 +156,13 @@ export function replyExercises(lessonNumber: number): Exercise[] {
         answerSpeaker: speakerOf(i + 1),
         answer: next.hanzi,
         options: shuffle([next.hanzi, ...distractors]),
+        optionPinyin: pinyinMap([next.hanzi, ...distractors], (h) => pinyinFor(h, next)),
+        optionMeaning,
       };
       return [exercise];
     })
   );
 }
-
-/** Arma una sesión corta de la clase: escuchar, qué significa y elegir el caracter, mezclados. */
-/** Números como 四十八: en la clase 4 son 30 de 41 ítems y se comerían la sesión. */
-const MAX_NUMBERS = 3;
-const isNumber = (w: PracticeWord) => /^[零一二三四五六七八九十]+$/.test(strip(w.hanzi));
 
 const LAST_LESSON = Math.max(...LESSON_MATERIALS.map((m) => m.lesson_number));
 
@@ -161,15 +181,7 @@ export function buildSession(lessonNumber?: number, size: number = SESSION_SIZE)
   const kinds: ExerciseKind[] = ["listen", "meaning", "hanzi"];
 
   const targets: PracticeWord[] = [];
-  let numbers = 0;
-  for (let round = 0; targets.length < size && round < 10; round++) {
-    for (const w of shuffle(words)) {
-      if (targets.length >= size) break;
-      if (isNumber(w) && numbers >= MAX_NUMBERS) continue;
-      if (isNumber(w)) numbers++;
-      targets.push(w);
-    }
-  }
+  while (targets.length < size) targets.push(...shuffle(words));
 
   const exercises = targets.slice(0, size).flatMap((word, i) => {
     const kind = kinds[i % kinds.length];
@@ -177,7 +189,12 @@ export function buildSession(lessonNumber?: number, size: number = SESSION_SIZE)
     const distractors = pickDistractors(word, pool, field);
     if (distractors.length < 3) return [];
     const answer = word[field];
-    const exercise: Exercise = { id: `${i}-${word.hanzi}`, kind, word, answer, options: shuffle([answer, ...distractors]) };
+    const options = shuffle([answer, ...distractors]);
+    const exercise: Exercise = { id: `${i}-${word.hanzi}`, kind, word, answer, options };
+    if (field === "hanzi") {
+      exercise.optionPinyin = pinyinMap(options, (h) => pool.find((w) => w.hanzi === h)?.pinyin);
+      exercise.optionMeaning = Object.fromEntries(options.map((h) => [h, pool.find((w) => w.hanzi === h)?.meaning ?? ""]));
+    }
     return [exercise];
   });
   const replies = shuffle(allReplies).slice(0, MAX_REPLIES);
