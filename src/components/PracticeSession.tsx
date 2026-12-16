@@ -8,6 +8,7 @@ import { speakChinese } from "@/lib/speech";
 import { lessonHref } from "@/lib/routes";
 
 const PROMPT: Record<Exercise["kind"], string> = {
+  intro: "Palabra nueva",
   listen: "Escuchá y elegí el caracter",
   meaning: "¿Qué significa?",
   hanzi: "Elegí el caracter correcto",
@@ -16,6 +17,14 @@ const PROMPT: Record<Exercise["kind"], string> = {
 
 const PINYIN_KEY = "practice-show-pinyin";
 const MEANING_KEY = "practice-show-meaning";
+/** Palabras que ya se enseñaron en una tarjeta. */
+const SEEN_KEY = "practice-seen-words";
+const readSeen = () => new Set<string>(JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]"));
+const markSeen = (hanzi: string) => {
+  const seen = readSeen();
+  seen.add(hanzi);
+  localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]));
+};
 
 /** Sesión tipo Duolingo: una consigna por pantalla, comprobar, y lo que fallás vuelve al final. */
 /** Sin `lessonNumber` practica todo el curso mezclado y sale a la home. */
@@ -42,7 +51,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
     });
 
   const start = useCallback(() => {
-    const session = buildSession(lessonNumber);
+    const session = buildSession(lessonNumber, undefined, readSeen());
     setQueue(session);
     setTotal(session.length);
     setIndex(0);
@@ -59,7 +68,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
   // se pide DENTRO de un toque, así que se dispara desde «Continuar» y no desde un efecto.
   // El efecto queda solo para el primero (en compu suena; en iPhone hay que tocar el parlante).
   const playPrompt = (ex?: Exercise) => {
-    if (ex?.kind === "listen") speakChinese(ex.word.hanzi);
+    if (ex?.kind === "listen" || ex?.kind === "intro") speakChinese(ex.word.hanzi);
     if (ex?.kind === "reply" && ex.prompt) speakChinese(ex.prompt.hanzi, 0.85, ex.prompt.speaker);
   };
   const first = queue?.[0];
@@ -78,7 +87,9 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
   const progress = finished ? 1 : (index + (checked ? 1 : 0) - (queue.length - total)) / total;
 
   if (finished) {
-    const accuracy = Math.round(((total - firstTryWrong.size) / total) * 100);
+    // Las tarjetas no se responden: no cuentan para el porcentaje.
+    const graded = total - queue.filter((e) => e.kind === "intro").length;
+    const accuracy = graded ? Math.round(((graded - firstTryWrong.size) / graded) * 100) : 100;
     return (
       <div className="max-w-md mx-auto text-center space-y-6 py-10">
         <p className="text-5xl">🎉</p>
@@ -108,7 +119,8 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
   }
 
   const ex = current!;
-  const isCorrect = selected === ex.answer;
+  const isIntro = ex.kind === "intro";
+  const isCorrect = isIntro || selected === ex.answer;
   const optionsAreHanzi = ex.kind !== "meaning";
   // Las respuestas de diálogo son oraciones: una por fila y más chicas.
   const isReply = ex.kind === "reply";
@@ -125,6 +137,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
   };
 
   const next = () => {
+    if (isIntro) markSeen(ex.word.hanzi);
     playPrompt(queue![index + 1]);
     setIndex((i) => i + 1);
     setSelected(null);
@@ -171,6 +184,21 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
       {/* Consigna */}
       <div className="flex-1 space-y-6 pt-4">
         <h1 className="text-xl font-extrabold text-foreground">{PROMPT[ex.kind]}</h1>
+
+        {isIntro && (
+          <button
+            type="button"
+            onClick={() => speakChinese(ex.word.hanzi)}
+            className="w-full rounded-3xl border-2 border-b-4 border-teal-500/40 bg-bg-card px-6 py-8 flex flex-col items-center gap-2 active:translate-y-0.5"
+          >
+            <span className="text-6xl font-bold text-foreground">{ex.word.hanzi}</span>
+            <span className="text-xl text-teal-600 dark:text-teal-400 font-semibold">{ex.word.pinyin}</span>
+            <span className="text-lg text-text-secondary">{ex.word.meaning}</span>
+            <span className="mt-2 inline-flex items-center gap-2 text-sm text-text-muted">
+              <Volume2 className="w-4 h-4" /> Tocá para escucharla de nuevo
+            </span>
+          </button>
+        )}
 
         {ex.kind === "listen" && (
           <button
@@ -228,11 +256,12 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
               <button
                 key={option}
                 type="button"
-                disabled={checked}
                 onClick={() => {
-                  setSelected(option);
-                  // Las trampas de diálogo no se leen en voz alta: no hay que escuchar chino mal armado.
-                  if (optionsAreHanzi && !isReply) speakChinese(option);
+                  // Antes de comprobar las opciones NO suenan: si no, se responde comparando
+                  // sonidos sin leer. Después, tocarlas sirve para escucharlas y aprender.
+                  // Las trampas de diálogo nunca se leen: no hay que escuchar chino mal armado.
+                  if (!checked) setSelected(option);
+                  else if (optionsAreHanzi && !(isReply && option !== ex.answer)) speakChinese(option);
                 }}
                 className={`min-h-14 px-4 py-3 rounded-2xl border-2 border-b-4 font-bold transition-colors active:translate-y-0.5 ${
                   isReply ? "text-xl text-left" : optionsAreHanzi ? "text-2xl" : "text-base text-left"
@@ -292,13 +321,13 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
         )}
         <button
           type="button"
-          disabled={!selected}
-          onClick={checked ? next : check}
+          disabled={!selected && !isIntro}
+          onClick={checked || isIntro ? next : check}
           className={`w-full min-h-12 rounded-2xl font-extrabold uppercase tracking-wide text-white transition-transform active:scale-[0.98] disabled:bg-bg-tertiary disabled:text-text-muted ${
             !checked ? "bg-teal-500" : isCorrect ? "bg-emerald-500" : "bg-rose-500"
           }`}
         >
-          {checked ? "Continuar" : "Comprobar"}
+          {checked || isIntro ? "Continuar" : "Comprobar"}
         </button>
       </div>
     </div>
