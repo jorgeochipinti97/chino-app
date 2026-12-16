@@ -15,7 +15,9 @@ const PROMPT: Record<Exercise["kind"], string> = {
 };
 
 /** Sesión tipo Duolingo: una consigna por pantalla, comprobar, y lo que fallás vuelve al final. */
-export const PracticeSession: React.FC<{ lessonNumber: number }> = ({ lessonNumber }) => {
+/** Sin `lessonNumber` practica todo el curso mezclado y sale a la home. */
+export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNumber }) => {
+  const exitHref = lessonNumber ? lessonHref(lessonNumber) : "/";
   // Se arma en el cliente: el azar en el render del servidor rompería la hidratación.
   const [queue, setQueue] = useState<Exercise[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -74,10 +76,10 @@ export const PracticeSession: React.FC<{ lessonNumber: number }> = ({ lessonNumb
             <RotateCcw className="w-4 h-4" /> Otra sesión
           </button>
           <Link
-            href={lessonHref(lessonNumber)}
+            href={exitHref}
             className="min-h-12 rounded-2xl border border-border bg-bg-card text-foreground font-bold flex items-center justify-center"
           >
-            Volver a la clase
+            {lessonNumber ? "Volver a la clase" : "Volver al inicio"}
           </Link>
         </div>
       </div>
@@ -112,7 +114,7 @@ export const PracticeSession: React.FC<{ lessonNumber: number }> = ({ lessonNumb
       {/* Progreso */}
       <div className="flex items-center gap-3 py-2">
         <Link
-          href={lessonHref(lessonNumber)}
+          href={exitHref}
           aria-label="Salir de la práctica"
           className="w-11 h-11 -ml-2 flex items-center justify-center text-text-muted hover:text-foreground"
         >
