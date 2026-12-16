@@ -29,6 +29,8 @@ export interface Exercise {
   answerSpeaker?: "a" | "b";
   /** Pinyin de cada opción en hanzi; solo si TODAS lo tienen, para que no delate la correcta. */
   optionPinyin?: Record<string, string>;
+  /** Traducción de las opciones en hanzi, para mostrar DESPUÉS de comprobar. Las trampas no tienen. */
+  optionMeaning?: Record<string, string>;
   /** Opciones ya mezcladas; la correcta es `answer`. */
   options: string[];
   answer: string;
@@ -137,9 +139,13 @@ export function replyExercises(lessonNumber: number): Exercise[] {
       const candidates = shuffle(answers.filter((a) => a.topic !== line.topic)).sort(
         (a, b) => (a.lessonNumber === lessonNumber ? 0 : 1) - (b.lessonNumber === lessonNumber ? 0 : 1)
       );
+      const optionMeaning: Record<string, string> = { [next.hanzi]: next.meaning };
       for (const a of candidates) {
         if (distractors.length >= 3) break;
-        if (a.line.hanzi !== next.hanzi && !distractors.includes(a.line.hanzi)) distractors.push(a.line.hanzi);
+        if (a.line.hanzi !== next.hanzi && !distractors.includes(a.line.hanzi)) {
+          distractors.push(a.line.hanzi);
+          optionMeaning[a.line.hanzi] = a.line.meaning;
+        }
       }
       if (distractors.length < 3) return [];
       const exercise: Exercise = {
@@ -151,6 +157,7 @@ export function replyExercises(lessonNumber: number): Exercise[] {
         answer: next.hanzi,
         options: shuffle([next.hanzi, ...distractors]),
         optionPinyin: pinyinMap([next.hanzi, ...distractors], (h) => pinyinFor(h, next)),
+        optionMeaning,
       };
       return [exercise];
     })
@@ -184,7 +191,10 @@ export function buildSession(lessonNumber?: number, size: number = SESSION_SIZE)
     const answer = word[field];
     const options = shuffle([answer, ...distractors]);
     const exercise: Exercise = { id: `${i}-${word.hanzi}`, kind, word, answer, options };
-    if (field === "hanzi") exercise.optionPinyin = pinyinMap(options, (h) => pool.find((w) => w.hanzi === h)?.pinyin);
+    if (field === "hanzi") {
+      exercise.optionPinyin = pinyinMap(options, (h) => pool.find((w) => w.hanzi === h)?.pinyin);
+      exercise.optionMeaning = Object.fromEntries(options.map((h) => [h, pool.find((w) => w.hanzi === h)?.meaning ?? ""]));
+    }
     return [exercise];
   });
   const replies = shuffle(allReplies).slice(0, MAX_REPLIES);
