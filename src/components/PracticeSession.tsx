@@ -55,11 +55,17 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
 
   const current = queue?.[index];
 
-  // Los ejercicios de escuchar suenan solos al aparecer.
+  // Los ejercicios de escuchar suenan solos al aparecer. En iPhone el audio solo arranca si
+  // se pide DENTRO de un toque, así que se dispara desde «Continuar» y no desde un efecto.
+  // El efecto queda solo para el primero (en compu suena; en iPhone hay que tocar el parlante).
+  const playPrompt = (ex?: Exercise) => {
+    if (ex?.kind === "listen") speakChinese(ex.word.hanzi);
+    if (ex?.kind === "reply" && ex.prompt) speakChinese(ex.prompt.hanzi, 0.85, ex.prompt.speaker);
+  };
+  const first = queue?.[0];
   useEffect(() => {
-    if (current?.kind === "listen") speakChinese(current.word.hanzi);
-    if (current?.kind === "reply" && current.prompt) speakChinese(current.prompt.hanzi, 0.85, current.prompt.speaker);
-  }, [current]);
+    if (first) playPrompt(first);
+  }, [first]);
 
   if (!queue) return null;
 
@@ -119,6 +125,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
   };
 
   const next = () => {
+    playPrompt(queue![index + 1]);
     setIndex((i) => i + 1);
     setSelected(null);
     setChecked(false);
