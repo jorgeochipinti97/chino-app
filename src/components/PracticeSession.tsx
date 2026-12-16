@@ -14,6 +14,8 @@ const PROMPT: Record<Exercise["kind"], string> = {
   reply: "Elegí la respuesta",
 };
 
+const PINYIN_KEY = "practice-show-pinyin";
+
 /** Sesión tipo Duolingo: una consigna por pantalla, comprobar, y lo que fallás vuelve al final. */
 /** Sin `lessonNumber` practica todo el curso mezclado y sale a la home. */
 export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNumber }) => {
@@ -25,6 +27,14 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
   const [selected, setSelected] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [firstTryWrong, setFirstTryWrong] = useState<Set<string>>(new Set());
+  // Pinyin opcional, recordado entre sesiones. Se lee en el cliente para no romper la hidratación.
+  const [showPinyin, setShowPinyin] = useState(false);
+  useEffect(() => setShowPinyin(localStorage.getItem(PINYIN_KEY) === "1"), []);
+  const togglePinyin = () =>
+    setShowPinyin((on) => {
+      localStorage.setItem(PINYIN_KEY, on ? "0" : "1");
+      return !on;
+    });
 
   const start = useCallback(() => {
     const session = buildSession(lessonNumber);
@@ -126,6 +136,17 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
             style={{ width: `${progress * 100}%` }}
           />
         </div>
+        <button
+          type="button"
+          onClick={togglePinyin}
+          aria-pressed={showPinyin}
+          aria-label={showPinyin ? "Ocultar pinyin" : "Mostrar pinyin"}
+          className={`min-w-11 h-11 -mr-2 px-2 rounded-xl text-xs font-extrabold transition-colors ${
+            showPinyin ? "bg-teal-500 text-white" : "text-text-muted border border-border"
+          }`}
+        >
+          pīn
+        </button>
       </div>
 
       {/* Consigna */}
@@ -149,7 +170,10 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
             onClick={() => speakChinese(ex.word.hanzi)}
             className="flex items-center gap-3 mx-auto"
           >
-            <span className="text-5xl font-bold text-foreground">{ex.word.hanzi}</span>
+            <span className="flex flex-col items-center">
+              <span className="text-5xl font-bold text-foreground">{ex.word.hanzi}</span>
+              {showPinyin && <span className="mt-1 text-base text-text-muted">{ex.word.pinyin}</span>}
+            </span>
             <Volume2 className="w-6 h-6 text-teal-500 shrink-0" />
           </button>
         )}
@@ -165,7 +189,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
             </span>
             <span className="rounded-2xl rounded-tl-sm border-2 border-border bg-bg-card px-4 py-3">
               <span className="block text-2xl font-bold text-foreground">{ex.prompt.hanzi}</span>
-              <span className="block text-sm text-text-muted">{ex.prompt.pinyin}</span>
+              {showPinyin && <span className="block text-sm text-text-muted">{ex.prompt.pinyin}</span>}
             </span>
           </button>
         )}
@@ -202,7 +226,10 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
                         : "border-border bg-bg-card text-foreground"
                 }`}
               >
-                {option}
+                <span className="block">{option}</span>
+                {showPinyin && ex.optionPinyin?.[option] && (
+                  <span className="block text-sm font-medium text-text-muted">{ex.optionPinyin[option]}</span>
+                )}
               </button>
             );
           })}
