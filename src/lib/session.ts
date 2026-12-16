@@ -11,7 +11,13 @@ export interface PracticeWord {
 }
 
 /** "intro" no se responde: es la tarjeta que enseña una palabra nueva antes de preguntarla. */
-export type ExerciseKind = "intro" | "listen" | "meaning" | "hanzi" | "reply";
+export type ExerciseKind = "intro" | "listen" | "meaning" | "hanzi" | "reply" | "complete" | "match";
+
+/** «Completá la oración»: la oración partida alrededor del hueco. */
+export interface Blank {
+  before: string;
+  after: string;
+}
 
 /** La línea del diálogo a la que hay que responder. */
 export interface DialoguePrompt {
@@ -35,11 +41,19 @@ export interface Exercise {
   /** Opciones ya mezcladas; la correcta es `answer`. */
   options: string[];
   answer: string;
+  /** En "complete": la oración con el hueco (la oración entera va en `word`). */
+  blank?: Blank;
+  /** En "match": las parejas hanzi ↔ significado a unir. */
+  pairs?: PracticeWord[];
 }
 
 export const SESSION_SIZE = 10;
 /** Cuántos ejercicios de diálogo entran como máximo en una sesión. */
-export const MAX_REPLIES = 3;
+export const MAX_REPLIES = 2;
+/** Huecos para completar por sesión. */
+export const MAX_COMPLETES = 2;
+/** Parejas en un ejercicio de unir. */
+export const MATCH_PAIRS = 4;
 /** Palabras nuevas por sesión: cada una se enseña y se pregunta dos veces. */
 export const NEW_PER_SESSION = 3;
 
@@ -174,6 +188,57 @@ const LAST_LESSON = Math.max(...LESSON_MATERIALS.map((m) => m.lesson_number));
  * con él, solo esa clase.
  */
 /**
+ * «Completá la oración»: se saca una palabra conocida de una oración y se muestra la traducción
+ * entera como pista (sin ella, 我__咖啡 admite 要 / 买 / 有). Los distractores son palabras
+ * conocidas de largo parecido y con otro significado.
+ */
+function completeExercise(sentence: PracticeWord, vocab: PracticeWord[], id: string): Exercise | null {
+  const text = sentence.hanzi;
+  const tokens = vocab.filter((v) => {
+    const t = strip(v.hanzi);
+    return t.length <= 3 && t !== strip(text) && text.includes(t);
+  });
+  if (tokens.length === 0) return null;
+  const token = shuffle(tokens)[0];
+  const t = strip(token.hanzi);
+  const at = text.indexOf(t);
+  const distractors = shuffle(
+    vocab.filter((v) => {
+      const d = strip(v.hanzi);
+      return d !== t && d.length <= 3 && v.meaning !== token.meaning && !text.includes(d);
+    })
+  )
+    .sort((a, b) => Math.abs(strip(a.hanzi).length - t.length) - Math.abs(strip(b.hanzi).length - t.length))
+    .slice(0, 3)
+    .map((v) => strip(v.hanzi));
+  if (distractors.length < 3) return null;
+  const options = shuffle([t, ...distractors]);
+  const find = (h: string) => vocab.find((v) => strip(v.hanzi) === h);
+  return {
+    id,
+    kind: "complete",
+    word: sentence,
+    blank: { before: text.slice(0, at), after: text.slice(at + t.length) },
+    answer: t,
+    options,
+    optionPinyin: pinyinMap(options, (h) => find(h)?.pinyin),
+    optionMeaning: Object.fromEntries(options.map((h) => [h, find(h)?.meaning ?? ""])),
+  };
+}
+
+/** «Uní las parejas»: palabras cortas conocidas, sin significados repetidos. */
+function matchExercise(vocab: PracticeWord[], id: string): Exercise | null {
+  const pairs: PracticeWord[] = [];
+  for (const v of shuffle(vocab.filter((w) => strip(w.hanzi).length <= 4))) {
+    if (pairs.some((p) => p.meaning === v.meaning || strip(p.hanzi) === strip(v.hanzi))) continue;
+    pairs.push(v);
+    if (pairs.length === MATCH_PAIRS) break;
+  }
+  if (pairs.length < MATCH_PAIRS) return null;
+  return { id, kind: "match", word: pairs[0], pairs, answer: "", options: [] };
+}
+
+/**
  * `seen` = palabras que el alumno ya vio en una tarjeta. Las que no, entran de a NEW_PER_SESSION:
  * primero la tarjeta y enseguida una pregunta, y otra más adelante. El resto de la sesión es
  * repaso de lo ya visto. Sin `seen`, todo se trata como visto.
@@ -198,7 +263,23 @@ export function buildSession(lessonNumber?: number, size: number = SESSION_SIZE,
   // Diálogos solo de las clases a las que ya llegó: nada de clase 7 en la primera sesión.
   const reach = Math.max(0, ...[...fresh, ...known].map((w) => w.lessonNumber));
   const replies = shuffle(allReplies.filter((r) => r.word.lessonNumber <= reach)).slice(0, MAX_REPLIES);
-  const slots = size - replies.length;
+
+  // Variedad: unir y completar, solo con lo ya visto (con poco vocabulario todavía no salen).
+  const extras: Exercise[] = [];
+  const match = matchExercise(known, "match");
+  if (match) extras.push(match);
+  const sentences = [
+    ...known.filter((w) => strip(w.hanzi).length >= 3),
+    ...DIALOGUES.filter((d) => d.lessonNumber <= reach).flatMap((d) =>
+      d.lines.map((l) => ({ hanzi: l.hanzi, pinyin: l.pinyin, meaning: l.meaning, lessonNumber: d.lessonNumber }))
+    ),
+  ].filter((s) => (s.hanzi.match(/[\u4e00-\u9fa5]/g) ?? []).length >= 3);
+  for (const s of shuffle(sentences)) {
+    if (extras.length >= (match ? 1 : 0) + MAX_COMPLETES) break;
+    const ex = completeExercise(s, known, `complete-${s.hanzi}`);
+    if (ex && !extras.some((e) => e.id === ex.id)) extras.push(ex);
+  }
+  const slots = size - replies.length - extras.length;
 
   const targets: PracticeWord[] = fresh.flatMap((w) => [w, w]);
   while (known.length > 0 && targets.length < slots) targets.push(...shuffle(known));
@@ -220,7 +301,7 @@ export function buildSession(lessonNumber?: number, size: number = SESSION_SIZE,
 
   // Cada nueva: tarjeta + primera pregunta al principio; la segunda pregunta va mezclada después.
   const front: Exercise[] = [];
-  const rest: Exercise[] = [...replies];
+  const rest: Exercise[] = [...replies, ...extras];
   for (const ex of exercises) {
     const isFresh = fresh.includes(ex.word);
     if (isFresh && !front.some((f) => f.word === ex.word)) {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { X, Volume2, Check, RotateCcw } from "lucide-react";
 import { buildSession, type Exercise } from "@/lib/session";
 import { speakChinese } from "@/lib/speech";
+import { MatchExercise } from "@/components/MatchExercise";
 import { lessonHref } from "@/lib/routes";
 
 const PROMPT: Record<Exercise["kind"], string> = {
@@ -13,6 +14,8 @@ const PROMPT: Record<Exercise["kind"], string> = {
   meaning: "¿Qué significa?",
   hanzi: "Elegí el caracter correcto",
   reply: "Elegí la respuesta",
+  complete: "Completá la oración",
+  match: "Uní las parejas",
 };
 
 const PINYIN_KEY = "practice-show-pinyin";
@@ -37,6 +40,8 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
   const [selected, setSelected] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [firstTryWrong, setFirstTryWrong] = useState<Set<string>>(new Set());
+  // Errores del ejercicio de unir (se conoce recién al terminar de unir todo).
+  const [matchErrors, setMatchErrors] = useState(0);
   // Pinyin opcional, recordado entre sesiones. Se lee en el cliente para no romper la hidratación.
   const [showPinyin, setShowPinyin] = useState(false);
   const [showMeaning, setShowMeaning] = useState(false);
@@ -120,7 +125,8 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
 
   const ex = current!;
   const isIntro = ex.kind === "intro";
-  const isCorrect = isIntro || selected === ex.answer;
+  const isMatch = ex.kind === "match";
+  const isCorrect = isIntro || (isMatch ? checked && matchErrors === 0 : selected === ex.answer);
   const optionsAreHanzi = ex.kind !== "meaning";
   // Las respuestas de diálogo son oraciones: una por fila y más chicas.
   const isReply = ex.kind === "reply";
@@ -136,7 +142,22 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
     if (ex.kind !== "listen") speakChinese(ex.word.hanzi, 0.85, ex.answerSpeaker);
   };
 
+  const finishMatch = (errors: number) => {
+    setMatchErrors(errors);
+    setChecked(true);
+    if (errors > 0) setFirstTryWrong((prev) => new Set(prev).add(ex.id));
+  };
+
+  // Saltar: muestra la respuesta (para aprenderla) y cuenta como error, sin volver a preguntarla.
+  const skip = () => {
+    setSelected(null);
+    setMatchErrors(1);
+    setChecked(true);
+    setFirstTryWrong((prev) => new Set(prev).add(ex.id));
+  };
+
   const next = () => {
+    setMatchErrors(0);
     if (isIntro) markSeen(ex.word.hanzi);
     playPrompt(queue![index + 1]);
     setIndex((i) => i + 1);
@@ -242,12 +263,34 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
           </button>
         )}
 
+        {ex.kind === "complete" && ex.blank && (
+          <div className="space-y-2">
+            <p className="text-3xl font-bold text-foreground leading-relaxed">
+              {ex.blank.before}
+              <span
+                className={`inline-block min-w-16 mx-1 px-2 border-b-4 text-center ${
+                  checked ? (isCorrect ? "border-emerald-500" : "border-rose-500") : "border-teal-500"
+                }`}
+              >
+                {checked ? ex.answer : selected ?? "\u00a0"}
+              </span>
+              {ex.blank.after}
+            </p>
+            {/* La traducción es la pista: sin ella, 我__咖啡 admite 要 / 买 / 有 */}
+            <p className="text-base text-text-secondary italic">«{ex.word.meaning}»</p>
+          </div>
+        )}
+
+        {isMatch && ex.pairs && (
+          <MatchExercise key={`${index}-${ex.id}`} pairs={ex.pairs} showPinyin={showPinyin} onDone={finishMatch} />
+        )}
+
         {ex.kind === "hanzi" && (
           <p className="text-center text-2xl font-bold text-foreground">«{ex.word.meaning}»</p>
         )}
 
         {/* Opciones */}
-        <div className={optionsAreHanzi && !isReply ? "grid grid-cols-2 gap-3" : "flex flex-col gap-3"}>
+        <div className={isMatch ? "hidden" : optionsAreHanzi && !isReply ? "grid grid-cols-2 gap-3" : "flex flex-col gap-3"}>
           {ex.options.map((option) => {
             const isSelected = selected === option;
             const showRight = checked && option === ex.answer;
@@ -309,26 +352,52 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
               }`}
             >
               {isCorrect ? <Check className="w-5 h-5" /> : <X className="w-5 h-5" />}
-              {isCorrect ? "¡Bien!" : "Respuesta correcta:"}
+              {isCorrect ? "¡Bien!" : isMatch ? "Con errores — volvé a mirar las parejas" : "Respuesta correcta:"}
             </p>
-            <p className="text-foreground">
-              <span className="text-xl font-bold">{ex.word.hanzi}</span>{" "}
-              <span className="text-text-muted">
-                {ex.word.pinyin} — {ex.word.meaning}
-              </span>
-            </p>
+            {isMatch ? (
+              <ul className="text-sm text-foreground space-y-0.5">
+                {ex.pairs!.map((p) => (
+                  <li key={p.hanzi}>
+                    <span className="font-bold">{p.hanzi}</span>{" "}
+                    <span className="text-text-muted">
+                      {p.pinyin} — {p.meaning}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-foreground">
+                <span className="text-xl font-bold">{ex.word.hanzi}</span>{" "}
+                <span className="text-text-muted">
+                  {ex.word.pinyin} — {ex.word.meaning}
+                </span>
+              </p>
+            )}
           </div>
         )}
-        <button
-          type="button"
-          disabled={!selected && !isIntro}
-          onClick={checked || isIntro ? next : check}
-          className={`w-full min-h-12 rounded-2xl font-extrabold uppercase tracking-wide text-white transition-transform active:scale-[0.98] disabled:bg-bg-tertiary disabled:text-text-muted ${
-            !checked ? "bg-teal-500" : isCorrect ? "bg-emerald-500" : "bg-rose-500"
-          }`}
-        >
-          {checked || isIntro ? "Continuar" : "Comprobar"}
-        </button>
+        <div className="flex gap-3">
+          {!checked && !isIntro && (
+            <button
+              type="button"
+              onClick={skip}
+              className={`${isMatch ? "flex-1" : ""} min-h-12 px-5 rounded-2xl border-2 border-border font-extrabold uppercase tracking-wide text-text-muted active:scale-[0.98] transition-transform`}
+            >
+              Saltar
+            </button>
+          )}
+          {!(isMatch && !checked) && (
+            <button
+              type="button"
+              disabled={!selected && !isIntro && !checked}
+              onClick={checked || isIntro ? next : check}
+              className={`flex-1 min-h-12 rounded-2xl font-extrabold uppercase tracking-wide text-white transition-transform active:scale-[0.98] disabled:bg-bg-tertiary disabled:text-text-muted ${
+                !checked ? "bg-teal-500" : isCorrect ? "bg-emerald-500" : "bg-rose-500"
+              }`}
+            >
+              {checked || isIntro ? "Continuar" : "Comprobar"}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
