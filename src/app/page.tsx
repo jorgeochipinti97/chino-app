@@ -3,7 +3,8 @@ import { LESSON_MATERIALS, INITIAL_QUIZZES } from "@/data/lessons";
 import { STROKE_SETS } from "@/data/strokes";
 import { SUBSTITUTION_SETS } from "@/data/sentences";
 import { lessonHref } from "@/lib/routes";
-import { CheckSquare, Brush, Ear, Hash, MessageSquare, ArrowRight } from "lucide-react";
+import { CheckSquare, Brush, Ear, Hash, MessageSquare, ArrowRight, Play } from "lucide-react";
+import { DIALOGUES } from "@/data/dialogues";
 
 const TOOLS = [
   { href: "/practicar", label: "Quizzes", hint: "Por clase, mixto o repaso", icon: CheckSquare, accent: "text-emerald-500" },
@@ -18,13 +19,23 @@ export default function Home() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-8">
-      <header className="space-y-2">
-        <span className="px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-600 dark:text-teal-400 font-bold text-[11px] tracking-wide uppercase">
-          Curso de chino
+      {/* Lo principal: una sesión corta con todo el curso mezclado */}
+      <Link
+        href="/sesion"
+        className="block p-5 sm:p-6 rounded-3xl bg-teal-500 text-white active:scale-[0.99] transition-transform"
+      >
+        <span className="text-[11px] font-bold uppercase tracking-wide text-white/80">
+          Hasta la clase {lessons[0]?.lesson_number} · {DIALOGUES.length} diálogos
         </span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground font-mono">
-          Clases
-        </h1>
+        <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold tracking-tight">Practicar</h1>
+        <p className="mt-1 text-sm text-white/90">10 ejercicios con todo lo que viste, mezclado.</p>
+        <span className="mt-4 inline-flex items-center gap-2 min-h-12 px-6 rounded-2xl bg-white text-teal-600 font-extrabold uppercase tracking-wide">
+          <Play className="w-4 h-4" /> Empezar
+        </span>
+      </Link>
+
+      <header className="space-y-1">
+        <h2 className="text-xs font-mono font-bold text-text-muted uppercase tracking-wider">Clases</h2>
         <p className="text-xs sm:text-sm text-text-secondary">
           Cada clase tiene su apunte, su quiz y sus ejercicios en una sola página.
         </p>
@@ -86,7 +97,7 @@ export default function Home() {
       {/* Ejercicios sueltos, con todo el curso mezclado */}
       <section className="space-y-3">
         <h2 className="text-xs font-mono font-bold text-text-muted uppercase tracking-wider">
-          Practicar todo junto
+          Ejercicios sueltos
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {TOOLS.map(({ href, label, hint, icon: Icon, accent }) => (

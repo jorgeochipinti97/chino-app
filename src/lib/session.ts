@@ -140,14 +140,36 @@ export function replyExercises(lessonNumber: number): Exercise[] {
 }
 
 /** Arma una sesión corta de la clase: escuchar, qué significa y elegir el caracter, mezclados. */
-export function buildSession(lessonNumber: number, size: number = SESSION_SIZE): Exercise[] {
-  const words = wordsOf(lessonNumber);
-  if (words.length === 0) return shuffle(replyExercises(lessonNumber)).slice(0, size);
-  const pool = wordsUpTo(lessonNumber);
+/** Números como 四十八: en la clase 4 son 30 de 41 ítems y se comerían la sesión. */
+const MAX_NUMBERS = 3;
+const isNumber = (w: PracticeWord) => /^[零一二三四五六七八九十]+$/.test(strip(w.hanzi));
+
+const LAST_LESSON = Math.max(...LESSON_MATERIALS.map((m) => m.lesson_number));
+
+/**
+ * Sin `lessonNumber`, la sesión mezcla todo el curso (la práctica principal, como Duolingo);
+ * con él, solo esa clase.
+ */
+export function buildSession(lessonNumber?: number, size: number = SESSION_SIZE): Exercise[] {
+  const upTo = lessonNumber ?? LAST_LESSON;
+  const words = lessonNumber ? wordsOf(lessonNumber) : wordsUpTo(LAST_LESSON);
+  const allReplies = lessonNumber
+    ? replyExercises(lessonNumber)
+    : LESSON_MATERIALS.flatMap((m) => replyExercises(m.lesson_number));
+  if (words.length === 0) return shuffle(allReplies).slice(0, size);
+  const pool = wordsUpTo(upTo);
   const kinds: ExerciseKind[] = ["listen", "meaning", "hanzi"];
 
   const targets: PracticeWord[] = [];
-  while (targets.length < size) targets.push(...shuffle(words));
+  let numbers = 0;
+  for (let round = 0; targets.length < size && round < 10; round++) {
+    for (const w of shuffle(words)) {
+      if (targets.length >= size) break;
+      if (isNumber(w) && numbers >= MAX_NUMBERS) continue;
+      if (isNumber(w)) numbers++;
+      targets.push(w);
+    }
+  }
 
   const exercises = targets.slice(0, size).flatMap((word, i) => {
     const kind = kinds[i % kinds.length];
@@ -158,6 +180,6 @@ export function buildSession(lessonNumber: number, size: number = SESSION_SIZE):
     const exercise: Exercise = { id: `${i}-${word.hanzi}`, kind, word, answer, options: shuffle([answer, ...distractors]) };
     return [exercise];
   });
-  const replies = shuffle(replyExercises(lessonNumber)).slice(0, MAX_REPLIES);
+  const replies = shuffle(allReplies).slice(0, MAX_REPLIES);
   return shuffle([...exercises.slice(0, size - replies.length), ...replies]);
 }

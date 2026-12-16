@@ -18,6 +18,7 @@ import {
   Hash,
   MessageSquare,
   Keyboard,
+  Play,
   LucideIcon,
 } from "lucide-react";
 import { LESSON_MATERIALS, INITIAL_QUIZZES } from "@/data/lessons";
@@ -38,6 +39,17 @@ interface NavItem {
 }
 
 const PRACTICE_NAV: NavItem[] = [
+  {
+    href: "/sesion",
+    label: "Practicar",
+    icon: Play,
+    badge: "练习",
+    chineseBadge: true,
+    activeBg: "bg-teal-500 text-white shadow-apple-glow",
+    idleIcon: "text-teal-500",
+    activeBadge: "bg-white/20 text-white",
+    idleBadge: "bg-teal-500/15 text-teal-500",
+  },
   {
     href: "/",
     label: "Documentación",
