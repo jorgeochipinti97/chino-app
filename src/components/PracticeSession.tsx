@@ -11,6 +11,7 @@ const PROMPT: Record<Exercise["kind"], string> = {
   listen: "Escuchá y elegí el caracter",
   meaning: "¿Qué significa?",
   hanzi: "Elegí el caracter correcto",
+  reply: "Elegí la respuesta",
 };
 
 /** Sesión tipo Duolingo: una consigna por pantalla, comprobar, y lo que fallás vuelve al final. */
@@ -40,6 +41,7 @@ export const PracticeSession: React.FC<{ lessonNumber: number }> = ({ lessonNumb
   // Los ejercicios de escuchar suenan solos al aparecer.
   useEffect(() => {
     if (current?.kind === "listen") speakChinese(current.word.hanzi);
+    if (current?.kind === "reply" && current.prompt) speakChinese(current.prompt.hanzi, 0.85, current.prompt.speaker);
   }, [current]);
 
   if (!queue) return null;
@@ -85,6 +87,8 @@ export const PracticeSession: React.FC<{ lessonNumber: number }> = ({ lessonNumb
   const ex = current!;
   const isCorrect = selected === ex.answer;
   const optionsAreHanzi = ex.kind !== "meaning";
+  // Las respuestas de diálogo son oraciones: una por fila y más chicas.
+  const isReply = ex.kind === "reply";
 
   const check = () => {
     if (!selected) return;
@@ -94,7 +98,7 @@ export const PracticeSession: React.FC<{ lessonNumber: number }> = ({ lessonNumb
       // Lo que se falla vuelve al final, con las opciones en otro orden.
       setQueue((q) => [...q!, { ...ex, options: [...ex.options].reverse() }]);
     }
-    if (ex.kind !== "listen") speakChinese(ex.word.hanzi);
+    if (ex.kind !== "listen") speakChinese(ex.word.hanzi, 0.85, ex.answerSpeaker);
   };
 
   const next = () => {
@@ -148,12 +152,28 @@ export const PracticeSession: React.FC<{ lessonNumber: number }> = ({ lessonNumb
           </button>
         )}
 
+        {ex.kind === "reply" && ex.prompt && (
+          <button
+            type="button"
+            onClick={() => speakChinese(ex.prompt!.hanzi, 0.85, ex.prompt!.speaker)}
+            className="w-full flex items-start gap-3 text-left"
+          >
+            <span className="w-11 h-11 shrink-0 rounded-full bg-teal-500 text-white flex items-center justify-center">
+              <Volume2 className="w-5 h-5" />
+            </span>
+            <span className="rounded-2xl rounded-tl-sm border-2 border-border bg-bg-card px-4 py-3">
+              <span className="block text-2xl font-bold text-foreground">{ex.prompt.hanzi}</span>
+              <span className="block text-sm text-text-muted">{ex.prompt.pinyin}</span>
+            </span>
+          </button>
+        )}
+
         {ex.kind === "hanzi" && (
           <p className="text-center text-2xl font-bold text-foreground">«{ex.word.meaning}»</p>
         )}
 
         {/* Opciones */}
-        <div className={optionsAreHanzi ? "grid grid-cols-2 gap-3" : "flex flex-col gap-3"}>
+        <div className={optionsAreHanzi && !isReply ? "grid grid-cols-2 gap-3" : "flex flex-col gap-3"}>
           {ex.options.map((option) => {
             const isSelected = selected === option;
             const showRight = checked && option === ex.answer;
@@ -165,10 +185,11 @@ export const PracticeSession: React.FC<{ lessonNumber: number }> = ({ lessonNumb
                 disabled={checked}
                 onClick={() => {
                   setSelected(option);
-                  if (optionsAreHanzi) speakChinese(option);
+                  // Las trampas de diálogo no se leen en voz alta: no hay que escuchar chino mal armado.
+                  if (optionsAreHanzi && !isReply) speakChinese(option);
                 }}
                 className={`min-h-14 px-4 py-3 rounded-2xl border-2 border-b-4 font-bold transition-colors active:translate-y-0.5 ${
-                  optionsAreHanzi ? "text-2xl" : "text-base text-left"
+                  isReply ? "text-xl text-left" : optionsAreHanzi ? "text-2xl" : "text-base text-left"
                 } ${
                   showRight
                     ? "border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
