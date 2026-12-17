@@ -11,7 +11,7 @@ export interface PracticeWord {
 }
 
 /** "intro" no se responde: es la tarjeta que enseña una palabra nueva antes de preguntarla. */
-export type ExerciseKind = "intro" | "listen" | "meaning" | "hanzi" | "reply" | "complete" | "match";
+export type ExerciseKind = "intro" | "listen" | "meaning" | "hanzi" | "reply" | "complete" | "match" | "build";
 
 /** «Completá la oración»: la oración partida alrededor del hueco. */
 export interface Blank {
@@ -51,7 +51,11 @@ export const SESSION_SIZE = 10;
 /** Cuántos ejercicios de diálogo entran como máximo en una sesión. */
 export const MAX_REPLIES = 2;
 /** Huecos para completar por sesión. */
-export const MAX_COMPLETES = 2;
+export const MAX_COMPLETES = 1;
+/** Oraciones para armar con fichas por sesión. */
+export const MAX_BUILDS = 2;
+/** Palabras de repaso vencido que entran sí o sí en cada sesión. */
+const MAX_DUE = 3;
 /** Parejas en un ejercicio de unir. */
 export const MATCH_PAIRS = 4;
 /** Palabras nuevas por sesión: cada una se enseña y se pregunta dos veces. */
@@ -226,6 +230,53 @@ function completeExercise(sentence: PracticeWord, vocab: PracticeWord[], id: str
   };
 }
 
+/**
+ * Parte una oración en fichas: primero las palabras conocidas de 2–3 caracteres (学校, 什么),
+ * el resto caracter por caracter. Así 们 o 不 son fichas sueltas y ponerlas es una decisión.
+ */
+function segment(text: string, vocab: PracticeWord[]): string[] {
+  const words = new Set(vocab.map((v) => strip(v.hanzi)).filter((t) => t.length >= 2 && t.length <= 3));
+  const tiles: string[] = [];
+  for (let i = 0; i < text.length; ) {
+    const len = [3, 2].find((n) => words.has(text.slice(i, i + n))) ?? 1;
+    tiles.push(text.slice(i, i + len));
+    i += len;
+  }
+  return tiles;
+}
+
+/**
+ * «Armá la oración»: se ve la traducción y se arma el chino tocando fichas. Es producir,
+ * no reconocer. Solo oraciones de una cláusula (sin coma), para que haya un único orden.
+ */
+function buildExercise(
+  sentence: PracticeWord,
+  vocab: PracticeWord[],
+  id: string,
+  /** Todo el vocabulario hasta acá: para no partir 咖啡 aunque todavía no se haya visto sola. */
+  lexicon: PracticeWord[] = vocab
+): Exercise | null {
+  if (/[，、]/.test(sentence.hanzi) || (sentence.hanzi.match(/[。？！]/g) ?? []).length > 1) return null;
+  const text = strip(sentence.hanzi);
+  const tiles = segment(text, lexicon);
+  if (tiles.length < 3 || tiles.length > 7) return null;
+  const extra = shuffle(
+    vocab.map((v) => strip(v.hanzi)).filter((t) => t.length <= 2 && !text.includes(t))
+  )
+    .filter((t, i, all) => all.indexOf(t) === i)
+    .slice(0, 2);
+  if (extra.length < 2) return null;
+  const options = shuffle([...tiles, ...extra]);
+  return {
+    id,
+    kind: "build",
+    word: sentence,
+    answer: text,
+    options,
+    optionPinyin: pinyinMap(options, (h) => pinyinFor(h)),
+  };
+}
+
 /** «Uní las parejas»: palabras cortas conocidas, sin significados repetidos. */
 function matchExercise(vocab: PracticeWord[], id: string): Exercise | null {
   const pairs: PracticeWord[] = [];
@@ -243,7 +294,13 @@ function matchExercise(vocab: PracticeWord[], id: string): Exercise | null {
  * primero la tarjeta y enseguida una pregunta, y otra más adelante. El resto de la sesión es
  * repaso de lo ya visto. Sin `seen`, todo se trata como visto.
  */
-export function buildSession(lessonNumber?: number, size: number = SESSION_SIZE, seen?: Set<string>): Exercise[] {
+export function buildSession(
+  lessonNumber?: number,
+  size: number = SESSION_SIZE,
+  seen?: Set<string>,
+  /** Palabras que tocan repaso hoy (las falladas vuelven antes): van primero. */
+  due?: Set<string>
+): Exercise[] {
   const upTo = lessonNumber ?? LAST_LESSON;
   // Una palabra repetida en varias clases (你好 está en la 2 y en la 5) cuenta en la primera.
   const words = (lessonNumber ? wordsOf(lessonNumber) : wordsUpTo(LAST_LESSON)).filter(
@@ -257,8 +314,12 @@ export function buildSession(lessonNumber?: number, size: number = SESSION_SIZE,
   const kinds: ExerciseKind[] = ["listen", "meaning", "hanzi"];
 
   // Nuevas en el orden del curso (se aprende primero lo de las primeras clases).
-  const fresh = seen ? words.filter((w) => !seen.has(w.hanzi)).slice(0, NEW_PER_SESSION) : [];
   const known = seen ? words.filter((w) => seen.has(w.hanzi)) : words;
+  // Repaso espaciado: lo vencido (sobre todo lo fallado) entra sí o sí. Si hay mucho para
+  // repasar, se enseña una sola palabra nueva: primero afianzar, después sumar.
+  const dueWords = shuffle(known.filter((w) => due?.has(w.hanzi))).slice(0, MAX_DUE);
+  const newCount = dueWords.length >= MAX_DUE ? 1 : NEW_PER_SESSION;
+  const fresh = seen ? words.filter((w) => !seen.has(w.hanzi)).slice(0, newCount) : [];
 
   // Diálogos solo de las clases a las que ya llegó: nada de clase 7 en la primera sesión.
   const reach = Math.max(0, ...[...fresh, ...known].map((w) => w.lessonNumber));
@@ -274,17 +335,33 @@ export function buildSession(lessonNumber?: number, size: number = SESSION_SIZE,
       d.lines.map((l) => ({ hanzi: l.hanzi, pinyin: l.pinyin, meaning: l.meaning, lessonNumber: d.lessonNumber }))
     ),
   ].filter((s) => (s.hanzi.match(/[\u4e00-\u9fa5]/g) ?? []).length >= 3);
+  let completes = 0;
+  let builds = 0;
   for (const s of shuffle(sentences)) {
-    if (extras.length >= (match ? 1 : 0) + MAX_COMPLETES) break;
-    const ex = completeExercise(s, known, `complete-${s.hanzi}`);
-    if (ex && !extras.some((e) => e.id === ex.id)) extras.push(ex);
+    if (builds < MAX_BUILDS) {
+      const ex = buildExercise(s, known, `build-${s.hanzi}`, pool);
+      if (ex) {
+        extras.push(ex);
+        builds++;
+        continue;
+      }
+    }
+    if (completes < MAX_COMPLETES) {
+      const ex = completeExercise(s, known, `complete-${s.hanzi}`);
+      if (ex) {
+        extras.push(ex);
+        completes++;
+      }
+    }
+    if (builds >= MAX_BUILDS && completes >= MAX_COMPLETES) break;
   }
   const slots = size - replies.length - extras.length;
 
-  const targets: PracticeWord[] = fresh.flatMap((w) => [w, w]);
+  const targets: PracticeWord[] = [...fresh.flatMap((w) => [w, w]), ...dueWords];
+  const mandatory = targets.length;
   while (known.length > 0 && targets.length < slots) targets.push(...shuffle(known));
 
-  const exercises = targets.slice(0, Math.max(slots, fresh.length * 2)).flatMap((word, i) => {
+  const exercises = targets.slice(0, Math.max(slots, mandatory)).flatMap((word, i) => {
     const kind = kinds[i % kinds.length];
     const field = kind === "meaning" ? "meaning" : "hanzi";
     const distractors = pickDistractors(word, pool, field);

@@ -6,6 +6,21 @@ import { X, Volume2, Check, RotateCcw } from "lucide-react";
 import { buildSession, type Exercise } from "@/lib/session";
 import { speakChinese } from "@/lib/speech";
 import { MatchExercise } from "@/components/MatchExercise";
+import { BuildExercise } from "@/components/BuildExercise";
+import { getReviewMap, isDue, recordAnswer } from "@/lib/review";
+
+/** Las palabras van al mismo repaso espaciado que el quiz, con su propio prefijo. */
+const reviewKey = (hanzi: string) => `word#${hanzi}`;
+/** Tipos que preguntan UNA palabra o una oración: esos se registran en el repaso. */
+const REVIEWED: Exercise["kind"][] = ["listen", "meaning", "hanzi", "build"];
+const dueWords = () => {
+  const map = getReviewMap();
+  return new Set(
+    Object.keys(map)
+      .filter((k) => k.startsWith("word#") && isDue(map[k]))
+      .map((k) => k.slice("word#".length))
+  );
+};
 import { lessonHref } from "@/lib/routes";
 
 const PROMPT: Record<Exercise["kind"], string> = {
@@ -16,6 +31,7 @@ const PROMPT: Record<Exercise["kind"], string> = {
   reply: "Elegí la respuesta",
   complete: "Completá la oración",
   match: "Uní las parejas",
+  build: "Armá la oración",
 };
 
 const PINYIN_KEY = "practice-show-pinyin";
@@ -56,7 +72,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
     });
 
   const start = useCallback(() => {
-    const session = buildSession(lessonNumber, undefined, readSeen());
+    const session = buildSession(lessonNumber, undefined, readSeen(), dueWords());
     setQueue(session);
     setTotal(session.length);
     setIndex(0);
@@ -134,6 +150,8 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
   const check = () => {
     if (!selected) return;
     setChecked(true);
+    // Solo el primer intento cuenta para el repaso: lo fallado vuelve antes en próximas sesiones.
+    if (REVIEWED.includes(ex.kind) && !firstTryWrong.has(ex.id)) recordAnswer(reviewKey(ex.word.hanzi), isCorrect);
     if (!isCorrect) {
       setFirstTryWrong((prev) => new Set(prev).add(ex.id));
       // Lo que se falla vuelve al final, con las opciones en otro orden.
@@ -150,6 +168,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
 
   // Saltar: muestra la respuesta (para aprenderla) y cuenta como error, sin volver a preguntarla.
   const skip = () => {
+    if (REVIEWED.includes(ex.kind) && !firstTryWrong.has(ex.id)) recordAnswer(reviewKey(ex.word.hanzi), false);
     setSelected(null);
     setMatchErrors(1);
     setChecked(true);
@@ -281,6 +300,20 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
           </div>
         )}
 
+        {ex.kind === "build" && (
+          <div className="space-y-6">
+            <p className="text-xl font-bold text-foreground">«{ex.word.meaning}»</p>
+            <BuildExercise
+              key={`${index}-${ex.id}`}
+              tiles={ex.options}
+              tilePinyin={ex.optionPinyin}
+              showPinyin={showPinyin}
+              locked={checked}
+              onChange={setSelected}
+            />
+          </div>
+        )}
+
         {isMatch && ex.pairs && (
           <MatchExercise key={`${index}-${ex.id}`} pairs={ex.pairs} showPinyin={showPinyin} onDone={finishMatch} />
         )}
@@ -290,7 +323,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
         )}
 
         {/* Opciones */}
-        <div className={isMatch ? "hidden" : optionsAreHanzi && !isReply ? "grid grid-cols-2 gap-3" : "flex flex-col gap-3"}>
+        <div className={isMatch || ex.kind === "build" ? "hidden" : optionsAreHanzi && !isReply ? "grid grid-cols-2 gap-3" : "flex flex-col gap-3"}>
           {ex.options.map((option) => {
             const isSelected = selected === option;
             const showRight = checked && option === ex.answer;
