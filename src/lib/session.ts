@@ -121,16 +121,40 @@ function wordsUpTo(lessonNumber: number): PracticeWord[] {
  * Tres distractores: primero de la misma clase, después de las anteriores. Para opciones en
  * hanzi se prefieren largos parecidos — si no, la respuesta se adivina por el tamaño.
  */
+/** Pregunta, oración o palabra suelta: si la correcta es la única pregunta, se adivina sin leer. */
+const shapeOf = (w: PracticeWord) =>
+  /[？?]$/.test(w.hanzi.trim()) || /吗$/.test(strip(w.hanzi))
+    ? "question"
+    : strip(w.hanzi).length >= 3 && /[。！!.]$/.test(w.hanzi.trim())
+      ? "sentence"
+      : "word";
+
+const PRONOUNS = ["我", "你", "他", "她", "我们", "你们", "他们", "她们", "您"];
+
+/**
+ * Pares mínimos: la misma oración con otro pronombre (我是程序员 → 你是程序员 / 他是程序员).
+ * Obliga a leer cada caracter; la traducción de la consigna dice cuál es.
+ */
+function pronounVariants(hanzi: string): string[] {
+  const at = PRONOUNS.filter((p) => hanzi.startsWith(p)).sort((a, b) => b.length - a.length)[0];
+  if (!at) return [];
+  return shuffle(PRONOUNS.filter((p) => p !== at && !(at === "他" && p === "她") && !(at === "她" && p === "他")))
+    .map((p) => p + hanzi.slice(at.length));
+}
+
 function pickDistractors(word: PracticeWord, pool: PracticeWord[], field: "hanzi" | "meaning"): string[] {
   const len = strip(word.hanzi).length;
+  const shape = shapeOf(word);
   const candidates = pool.filter(
     (w) => strip(w.hanzi) !== strip(word.hanzi) && w.meaning !== word.meaning
   );
   const score = (w: PracticeWord) =>
+    (shapeOf(w) === shape ? 0 : 20) +
     (w.lessonNumber === word.lessonNumber ? 0 : 10) +
     (field === "hanzi" ? Math.abs(strip(w.hanzi).length - len) : 0) +
     Math.random();
-  const chosen: string[] = [];
+  // En oraciones con pronombre, dos de las tres opciones son la misma oración con otro pronombre.
+  const chosen: string[] = field === "hanzi" && shape !== "word" ? pronounVariants(word.hanzi).slice(0, 2) : [];
   for (const w of [...candidates].sort((a, b) => score(a) - score(b))) {
     const value = w[field];
     if (!chosen.includes(value) && value !== word[field]) chosen.push(value);
@@ -155,6 +179,8 @@ export function replyExercises(lessonNumber: number): Exercise[] {
     d.lines.flatMap((line, i) => {
       const next = d.lines[i + 1];
       if (!line.topic || !next) return [];
+      // Respuesta idéntica a la línea (你好 → 你好, 再见 → 再见): se contesta copiando, no sirve.
+      if (strip(line.hanzi) === strip(next.hanzi)) return [];
       // Primero las trampas escritas a mano (orden, 很 con 不, 吗 de más…); si faltan, otro tema.
       const distractors: string[] = shuffle(next.wrong ?? []).slice(0, 3);
       const candidates = shuffle(answers.filter((a) => a.topic !== line.topic)).sort(
@@ -335,9 +361,16 @@ export function buildSession(
       d.lines.map((l) => ({ hanzi: l.hanzi, pinyin: l.pinyin, meaning: l.meaning, lessonNumber: d.lessonNumber }))
     ),
   ].filter((s) => (s.hanzi.match(/[\u4e00-\u9fa5]/g) ?? []).length >= 3);
+  // Nada que todavía no se enseñó (他是哪国人 antes de su tarjeta) ni lo que ya sale en un diálogo.
+  const knownSet = new Set(known.map((w) => strip(w.hanzi)));
+  const taken = new Set(replies.flatMap((r) => [strip(r.word.hanzi), strip(r.prompt?.hanzi ?? "")]));
+  const blocked = (s: PracticeWord) =>
+    taken.has(strip(s.hanzi)) || words.some((w) => strip(w.hanzi) === strip(s.hanzi) && !knownSet.has(strip(w.hanzi)));
   let completes = 0;
   let builds = 0;
   for (const s of shuffle(sentences)) {
+    if (blocked(s)) continue;
+    taken.add(strip(s.hanzi));
     if (builds < MAX_BUILDS) {
       const ex = buildExercise(s, known, `build-${s.hanzi}`, pool);
       if (ex) {
@@ -357,9 +390,22 @@ export function buildSession(
   }
   const slots = size - replies.length - extras.length;
 
-  const targets: PracticeWord[] = [...fresh.flatMap((w) => [w, w]), ...dueWords];
+  // Cada palabra UNA vez por sesión (si se falla, vuelve al final y en próximas sesiones).
+  // Con poco vocabulario la sesión queda más corta antes que repetir lo mismo.
+  const used = new Set([...extras.map((e) => strip(e.word.hanzi)), ...replies.map((r) => strip(r.word.hanzi))]);
+  const targets: PracticeWord[] = [];
+  const add = (w: PracticeWord) => {
+    if (used.has(strip(w.hanzi))) return;
+    used.add(strip(w.hanzi));
+    targets.push(w);
+  };
+  fresh.forEach(add);
+  dueWords.forEach(add);
   const mandatory = targets.length;
-  while (known.length > 0 && targets.length < slots) targets.push(...shuffle(known));
+  for (const w of shuffle(known)) {
+    if (targets.length >= slots) break;
+    add(w);
+  }
 
   const exercises = targets.slice(0, Math.max(slots, mandatory)).flatMap((word, i) => {
     const kind = kinds[i % kinds.length];
@@ -376,14 +422,20 @@ export function buildSession(
     return [exercise];
   });
 
-  // Cada nueva: tarjeta + primera pregunta al principio; la segunda pregunta va mezclada después.
-  const front: Exercise[] = [];
-  const rest: Exercise[] = [...replies, ...extras];
-  for (const ex of exercises) {
-    const isFresh = fresh.includes(ex.word);
-    if (isFresh && !front.some((f) => f.word === ex.word)) {
-      front.push({ id: `intro-${ex.word.hanzi}`, kind: "intro", word: ex.word, answer: "", options: [] }, ex);
-    } else rest.push(ex);
+  // Las tarjetas van al principio, separadas por repaso; las preguntas de cada nueva van
+  // DESPUÉS de todas las tarjetas y nunca pegadas: preguntar lo que se vio hace 2 segundos
+  // es copiar, no recordar.
+  const intros = fresh.map((w): Exercise => ({ id: `intro-${w.hanzi}`, kind: "intro", word: w, answer: "", options: [] }));
+  const freshEx = exercises.filter((e) => fresh.includes(e.word));
+  const others = shuffle([...exercises.filter((e) => !fresh.includes(e.word)), ...replies, ...extras]);
+  const head: Exercise[] = [];
+  for (const intro of intros) head.push(intro, ...others.splice(0, 1));
+  const tail = shuffle([...others, ...freshEx]);
+  // Si la primera del resto es de la última tarjeta y no hubo nada en el medio, se corre.
+  const lastIntro = intros[intros.length - 1];
+  if (lastIntro && head[head.length - 1] === lastIntro && tail[0]?.word === lastIntro.word) {
+    const swap = tail.findIndex((e) => e.word !== lastIntro.word);
+    if (swap > 0) [tail[0], tail[swap]] = [tail[swap], tail[0]];
   }
-  return [...front, ...shuffle(rest)];
+  return [...head, ...tail];
 }
