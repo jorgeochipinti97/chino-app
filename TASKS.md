@@ -10,7 +10,7 @@ Shared backlog (versioned). Private personal tasks go in `TASKS.<you>.local.md`
 <!-- Agreed work, ready to pick up. -->
 
 ## Doing
-- [ ] [chino-app] Práctica tipo Duolingo: esqueleto hecho en `feat/practica-sesion`; audio ElevenLabs y diálogos hechos; falta tonos, números, unir pares, fichas y sacar Trazos
+- [ ] [chino-app] Práctica tipo Duolingo: en prod con palabras nuevas, diálogos, completar, unir, fichas y repaso; falta tonos y sacar Trazos
 
 ## Done
 - [x] [chino-app] Clase 8: 认识你很高兴 (diálogo de la lección 4), 认识 = conocer y los verbos de «poder» 可以 / 会 / 能 / 可能 en apuntes
