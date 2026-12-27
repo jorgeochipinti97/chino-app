@@ -1,6 +1,7 @@
 import { LESSON_MATERIALS } from "@/data/lessons";
 import { DIALOGUES, speakerOf } from "@/data/dialogues";
 import { pinyinFor } from "@/lib/pinyin";
+import { targetSyllables } from "@/lib/pitch";
 
 /** Una palabra o frase de los apuntes que sirve para practicar. */
 export interface PracticeWord {
@@ -11,7 +12,8 @@ export interface PracticeWord {
 }
 
 /** "intro" no se responde: es la tarjeta que enseña una palabra nueva antes de preguntarla. */
-export type ExerciseKind = "intro" | "listen" | "meaning" | "hanzi" | "reply" | "complete" | "match" | "build";
+/** "speak" tampoco se puntúa: se dice en voz alta y se comparan los tonos. */
+export type ExerciseKind = "intro" | "speak" | "listen" | "meaning" | "hanzi" | "reply" | "complete" | "match" | "build";
 
 /** «Completá la oración»: la oración partida alrededor del hueco. */
 export interface Blank {
@@ -54,6 +56,14 @@ export const MAX_REPLIES = 2;
 export const MAX_COMPLETES = 1;
 /** Oraciones para armar con fichas por sesión. */
 export const MAX_BUILDS = 2;
+/** Se puede decir y medir: una sílaba de pinyin por caracter y no tan larga como para partirla mal. */
+export function canSpeak(word: PracticeWord, maxSyllables = 6): boolean {
+  const n = (word.hanzi.match(/[\u4e00-\u9fa5]/g) ?? []).length;
+  return n > 0 && n <= maxSyllables && targetSyllables(word.pinyin).length === n;
+}
+
+/** Palabras para decir en voz alta por sesión. */
+export const MAX_SPEAKS = 1;
 /** Palabras de repaso vencido que entran sí o sí en cada sesión. */
 const MAX_DUE = 3;
 /** Parejas en un ejercicio de unir. */
@@ -355,6 +365,9 @@ export function buildSession(
   const extras: Exercise[] = [];
   const match = matchExercise(known, "match");
   if (match) extras.push(match);
+  // Decir en voz alta: palabras cortas ya vistas, con una sílaba de pinyin por caracter.
+  const speakable = shuffle(known.filter((w) => canSpeak(w, 4))).slice(0, MAX_SPEAKS);
+  for (const w of speakable) extras.push({ id: `speak-${w.hanzi}`, kind: "speak", word: w, answer: "", options: [] });
   const sentences = [
     ...known.filter((w) => strip(w.hanzi).length >= 3),
     ...DIALOGUES.filter((d) => d.lessonNumber <= reach).flatMap((d) =>

@@ -44,7 +44,7 @@ export const MatchExercise: React.FC<{
         : wrong.includes(id) && ((side === "l" && wrong[0] === id) || (side === "r" && wrong[1] === id))
           ? "border-rose-500 bg-rose-500/10 text-rose-600"
           : picked
-            ? "border-teal-500 bg-teal-500/10 text-foreground"
+            ? "border-foreground bg-bg-secondary text-foreground"
             : "border-border bg-bg-card text-foreground"
     }`;
 

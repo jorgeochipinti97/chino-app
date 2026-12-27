@@ -22,6 +22,7 @@ const sources = [
   "src/data/sentences.ts",
   "src/lib/tones.ts",
   "src/lib/typing.ts",
+  "src/lib/pitch.ts",
 ];
 try {
   execFileSync(
@@ -66,6 +67,7 @@ const P = await import(pathToFileURL(practicePath));
 const L = await import(pathToFileURL(path.join(out, "data", "lessons.js")));
 const T = await import(pathToFileURL(typingPath));
 const S = await import(pathToFileURL(path.join(out, "data", "sentences.js")));
+const PI = await import(pathToFileURL(path.join(out, "lib", "pitch.js")));
 
 let failed = 0;
 let total = 0;
@@ -245,10 +247,58 @@ for (const it of typing) {
 }
 check("tipeo: cada clase con vocabulario tiene items", T.typingLessons().every((n) => T.typingItems(n).length > 0));
 
+// ---------------------------------------------------------------- tonos hablados
+// Voz sintética (fundamental + 2 armónicos + ruido) con la curva de cada tono en semitonos,
+// a 120 Hz (grave) y 210 Hz (aguda), con y sin pausa entre sílabas. Es la lógica, no una voz real.
+{
+  const SR = 48000, WIN = 2048, HOP = Math.floor(0.016 * SR);
+  const SHAPES = { 1: [3, 3], 2: [-2, 4], 3: [-1, -5, 1], 4: [5, -5], "3h": [-2, -4, -4.5] };
+  const lerp = (pts, u) => {
+    const x = u * (pts.length - 1), i = Math.min(Math.floor(x), pts.length - 2);
+    return pts[i] + (pts[i + 1] - pts[i]) * (x - i);
+  };
+  const voice = (shapes, base, gap) => {
+    const segs = shapes.flatMap((s) => [{ dur: 0.35, shape: SHAPES[s] }, { dur: gap, shape: null }]);
+    const n = Math.floor((0.4 + segs.reduce((a, b) => a + b.dur, 0)) * SR);
+    const y = new Float32Array(n);
+    let ph = 0;
+    for (let i = 0; i < n; i++) {
+      let t = i / SR - 0.2, f = null;
+      for (const s of segs) {
+        if (t < s.dur) { if (s.shape) f = base * 2 ** (lerp(s.shape, t / s.dur) / 12); break; }
+        t -= s.dur;
+      }
+      if (f) { ph += (2 * Math.PI * f) / SR; y[i] = 0.3 * Math.sin(ph) + 0.15 * Math.sin(2 * ph) + 0.08 * Math.sin(3 * ph); }
+      y[i] += (Math.random() - 0.5) * 0.01;
+    }
+    const frames = [];
+    for (let s = 0; s + WIN < n; s += HOP) frames.push({ t: s / SR, hz: PI.detectPitch(y.subarray(s, s + WIN), SR) });
+    return frames;
+  };
+  const CASES = [["mā", [1]], ["má", [2]], ["mǎ", [3]], ["mà", [4]], ["nǐ hǎo", [2, 3]], ["zàijiàn", [4, 4]],
+    ["wǒ shì", ["3h", 4]], ["lǎoshī", ["3h", 1]], ["míngzi", [2, 1]]];
+  for (const base of [120, 210]) for (const gap of [0, 0.06]) for (const [py, shapes] of CASES) {
+    const r = PI.analyzeSpeech(voice(shapes, base, gap), py);
+    check(`voz ${py} @${base}Hz pausa ${gap}: tonos bien`, r && r.every((s) => s.ok),
+      r?.map((s) => `${s.pinyin} ${s.target}→${s.heard}`).join(", ") ?? "no se oyó");
+  }
+  for (const [py, said] of [["mā", 4], ["mà", 1], ["má", 4], ["mǎ", 4]]) {
+    const r = PI.analyzeSpeech(voice([said], 160, 0), py);
+    check(`voz: ${py} dicho en ${said}to tono no pasa`, r && !r[0].ok);
+  }
+  check("voz: silencio no se analiza", PI.analyzeSpeech(Array.from({ length: 60 }, (_, t) => ({ t, hz: null })), "nǐ hǎo") === null);
+  const tones = (py) => PI.targetSyllables(py).map((s) => s.target).join("");
+  check("sandhi: 你好 se dice ní hǎo", tones("nǐ hǎo") === "23", tones("nǐ hǎo"));
+  check("sandhi: 很好 se dice hén hǎo", tones("hěn hǎo") === "23");
+  check("sandhi: 不是 se dice bú shì", tones("bù shì") === "24");
+  check("sandhi: 你们好 no cambia (men es neutro)", tones("nǐmen hǎo") === "303");
+  check("sandhi: 一个 se dice yí gè", tones("yī gè") === "24");
+}
+
 fs.rmSync(out, { recursive: true, force: true });
 
 if (failed) {
   console.error(`\n${failed} verificaciones fallaron`);
   process.exit(1);
 }
-console.log(`check-logic: ${total} verificaciones OK (números, repaso espaciado, datos de clases, tipeo)`);
+console.log(`check-logic: ${total} verificaciones OK (números, repaso espaciado, datos de clases, tipeo, tonos hablados)`);

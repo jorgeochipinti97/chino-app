@@ -3,10 +3,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { X, Volume2, Check, RotateCcw } from "lucide-react";
-import { buildSession, type Exercise } from "@/lib/session";
+import { buildSession, canSpeak, type Exercise } from "@/lib/session";
 import { speakChinese } from "@/lib/speech";
 import { MatchExercise } from "@/components/MatchExercise";
 import { BuildExercise } from "@/components/BuildExercise";
+import { SpeakCheck, SpeakExercise } from "@/components/SpeakExercise";
 import { getReviewMap, isDue, recordAnswer } from "@/lib/review";
 
 /** Las palabras van al mismo repaso espaciado que el quiz, con su propio prefijo. */
@@ -25,6 +26,7 @@ import { lessonHref } from "@/lib/routes";
 
 const PROMPT: Record<Exercise["kind"], string> = {
   intro: "Palabra nueva",
+  speak: "Decilo en voz alta",
   listen: "Escuchá y elegí el caracter",
   meaning: "¿Qué significa?",
   hanzi: "Elegí el caracter correcto",
@@ -55,6 +57,8 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
+  // Tarjeta «Palabra nueva»: el pinyin y el significado se descubren con un toque.
+  const [revealed, setRevealed] = useState(false);
   const [firstTryWrong, setFirstTryWrong] = useState<Set<string>>(new Set());
   // Errores del ejercicio de unir (se conoce recién al terminar de unir todo).
   const [matchErrors, setMatchErrors] = useState(0);
@@ -78,6 +82,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
     setIndex(0);
     setSelected(null);
     setChecked(false);
+    setRevealed(false);
     setFirstTryWrong(new Set());
   }, [lessonNumber]);
 
@@ -89,7 +94,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
   // se pide DENTRO de un toque, así que se dispara desde «Continuar» y no desde un efecto.
   // El efecto queda solo para el primero (en compu suena; en iPhone hay que tocar el parlante).
   const playPrompt = (ex?: Exercise) => {
-    if (ex?.kind === "listen" || ex?.kind === "intro") speakChinese(ex.word.hanzi);
+    if (ex?.kind === "listen") speakChinese(ex.word.hanzi);
     if (ex?.kind === "reply" && ex.prompt) speakChinese(ex.prompt.hanzi, 0.85, ex.prompt.speaker);
   };
   const first = queue?.[0];
@@ -108,8 +113,8 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
   const progress = finished ? 1 : (index + (checked ? 1 : 0) - (queue.length - total)) / total;
 
   if (finished) {
-    // Las tarjetas no se responden: no cuentan para el porcentaje.
-    const graded = total - queue.filter((e) => e.kind === "intro").length;
+    // Las tarjetas y lo hablado no se responden: no cuentan para el porcentaje.
+    const graded = total - queue.filter((e) => e.kind === "intro" || e.kind === "speak").length;
     const accuracy = graded ? Math.round(((graded - firstTryWrong.size) / graded) * 100) : 100;
     return (
       <div className="max-w-md mx-auto text-center space-y-6 py-10">
@@ -124,7 +129,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
           <button
             type="button"
             onClick={start}
-            className="min-h-12 rounded-2xl bg-teal-500 text-white font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+            className="min-h-12 rounded-2xl bg-foreground text-background font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
           >
             <RotateCcw className="w-4 h-4" /> Otra sesión
           </button>
@@ -141,6 +146,8 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
 
   const ex = current!;
   const isIntro = ex.kind === "intro";
+  // Estos dos traen sus propios botones: la barra de abajo no se muestra.
+  const ownActions = isIntro || ex.kind === "speak";
   const isMatch = ex.kind === "match";
   const isCorrect = isIntro || (isMatch ? checked && matchErrors === 0 : selected === ex.answer);
   const optionsAreHanzi = ex.kind !== "meaning";
@@ -175,8 +182,14 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
     setFirstTryWrong((prev) => new Set(prev).add(ex.id));
   };
 
+  const reveal = () => {
+    setRevealed(true);
+    speakChinese(ex.word.hanzi);
+  };
+
   const next = () => {
     setMatchErrors(0);
+    setRevealed(false);
     if (isIntro) markSeen(ex.word.hanzi);
     playPrompt(queue![index + 1]);
     setIndex((i) => i + 1);
@@ -197,7 +210,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
         </Link>
         <div className="flex-1 h-3 rounded-full bg-bg-secondary overflow-hidden">
           <div
-            className="h-full bg-teal-500 rounded-full transition-[width] duration-300"
+            className="h-full bg-emerald-500 rounded-full transition-[width] duration-300"
             style={{ width: `${progress * 100}%` }}
           />
         </div>
@@ -213,7 +226,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
             aria-pressed={on}
             aria-label={`${on ? "Ocultar" : "Mostrar"} ${title}`}
             className={`min-w-11 h-11 px-2 rounded-xl text-xs font-extrabold transition-colors ${
-              on ? "bg-teal-500 text-white" : "text-text-muted border border-border"
+              on ? "bg-foreground text-background" : "text-text-muted border border-border"
             }`}
           >
             {label}
@@ -223,29 +236,65 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
 
       {/* Consigna */}
       <div className="flex-1 space-y-6 pt-4">
-        <h1 className="text-xl font-extrabold text-foreground">{PROMPT[ex.kind]}</h1>
+        {isIntro ? (
+          <div className="space-y-2">
+            <span className="inline-block rounded-full bg-amber-400/20 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+              Palabra nueva
+            </span>
+            <h1 className="text-xl font-extrabold text-foreground">Todavía no la viste</h1>
+            <p className="text-text-muted">Descubrila y escuchala: en un rato te la vamos a preguntar.</p>
+          </div>
+        ) : (
+          <h1 className="text-xl font-extrabold text-foreground">{PROMPT[ex.kind]}</h1>
+        )}
 
+        {/* Reveal: primero solo el caracter; al tocar aparecen sonido, pinyin y significado */}
         {isIntro && (
           <button
             type="button"
-            onClick={() => speakChinese(ex.word.hanzi)}
-            className="w-full rounded-3xl border-2 border-b-4 border-teal-500/40 bg-bg-card px-6 py-8 flex flex-col items-center gap-2 active:translate-y-0.5"
+            onClick={reveal}
+            aria-label={revealed ? "Escuchar de nuevo" : "Descubrir la palabra"}
+            className={`w-full rounded-3xl border-2 border-b-4 px-6 py-10 flex flex-col items-center gap-3 transition-colors active:translate-y-0.5 ${
+              revealed ? "border-amber-400/60 bg-amber-400/10" : "border-dashed border-border-strong bg-bg-card"
+            }`}
           >
-            <span className="text-6xl font-bold text-foreground">{ex.word.hanzi}</span>
-            <span className="text-xl text-teal-600 dark:text-teal-400 font-semibold">{ex.word.pinyin}</span>
-            <span className="text-lg text-text-secondary">{ex.word.meaning}</span>
-            <span className="mt-2 inline-flex items-center gap-2 text-sm text-text-muted">
-              <Volume2 className="w-4 h-4" /> Tocá para escucharla de nuevo
-            </span>
+            <span className="font-chinese text-7xl font-bold text-foreground">{ex.word.hanzi}</span>
+            {revealed ? (
+              <span key="info" className="animate-apple-in flex flex-col items-center gap-1">
+                <span className="font-pinyin text-2xl font-semibold text-amber-700 dark:text-amber-300">
+                  {ex.word.pinyin}
+                </span>
+                <span className="text-lg text-foreground">{ex.word.meaning}</span>
+                <span className="mt-3 inline-flex items-center gap-2 text-sm text-text-muted">
+                  <Volume2 className="w-4 h-4" /> Tocá para escucharla de nuevo
+                </span>
+              </span>
+            ) : (
+              <span className="mt-2 text-sm font-semibold text-text-muted">¿Cómo suena y qué significa? Tocá para ver</span>
+            )}
           </button>
         )}
+        {/* El botón va pegado a la tarjeta: abajo de todo quedaba lejos de lo que hay que mirar */}
+        {isIntro && (
+          <button
+            type="button"
+            onClick={revealed ? next : reveal}
+            className={`w-full min-h-12 rounded-2xl font-extrabold uppercase tracking-wide transition-transform active:scale-[0.98] ${
+              revealed ? "bg-emerald-500 text-white" : "bg-amber-400 text-amber-950"
+            }`}
+          >
+            {revealed ? "Ya la tengo" : "Descubrir"}
+          </button>
+        )}
+
+        {ex.kind === "speak" && <SpeakExercise key={`${index}-${ex.id}`} word={ex.word} onContinue={next} />}
 
         {ex.kind === "listen" && (
           <button
             type="button"
             onClick={() => speakChinese(ex.word.hanzi)}
             aria-label="Escuchar de nuevo"
-            className="w-24 h-24 mx-auto rounded-3xl bg-teal-500 text-white flex items-center justify-center active:scale-95 transition-transform"
+            className="w-24 h-24 mx-auto rounded-3xl bg-foreground text-background flex items-center justify-center active:scale-95 transition-transform"
           >
             <Volume2 className="w-10 h-10" />
           </button>
@@ -261,7 +310,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
               <span className="text-5xl font-bold text-foreground">{ex.word.hanzi}</span>
               {showPinyin && <span className="mt-1 text-base text-text-muted">{ex.word.pinyin}</span>}
             </span>
-            <Volume2 className="w-6 h-6 text-teal-500 shrink-0" />
+            <Volume2 className="w-6 h-6 text-text-muted shrink-0" />
           </button>
         )}
 
@@ -271,7 +320,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
             onClick={() => speakChinese(ex.prompt!.hanzi, 0.85, ex.prompt!.speaker)}
             className="w-full flex items-start gap-3 text-left"
           >
-            <span className="w-11 h-11 shrink-0 rounded-full bg-teal-500 text-white flex items-center justify-center">
+            <span className="w-11 h-11 shrink-0 rounded-full bg-foreground text-background flex items-center justify-center">
               <Volume2 className="w-5 h-5" />
             </span>
             <span className="rounded-2xl rounded-tl-sm border-2 border-border bg-bg-card px-4 py-3">
@@ -288,7 +337,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
               {ex.blank.before}
               <span
                 className={`inline-block min-w-16 mx-1 px-2 border-b-4 text-center ${
-                  checked ? (isCorrect ? "border-emerald-500" : "border-rose-500") : "border-teal-500"
+                  checked ? (isCorrect ? "border-emerald-500" : "border-rose-500") : "border-foreground"
                 }`}
               >
                 {checked ? ex.answer : selected ?? "\u00a0"}
@@ -347,7 +396,7 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
                     : showWrong
                       ? "border-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-400"
                       : isSelected
-                        ? "border-teal-500 bg-teal-500/10 text-foreground"
+                        ? "border-foreground bg-bg-secondary text-foreground"
                         : "border-border bg-bg-card text-foreground"
                 }`}
               >
@@ -367,9 +416,9 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
         </div>
       </div>
 
-      {/* Barra de abajo: comprobar / corrección */}
+      {/* Barra de abajo: comprobar / corrección (la tarjeta de palabra nueva tiene su botón arriba) */}
       <div
-        className={`sticky bottom-0 -mx-4 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] mt-6 border-t ${
+        className={`${ownActions ? "hidden" : ""} sticky bottom-0 -mx-4 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] mt-6 border-t ${
           !checked
             ? "border-border bg-background"
             : isCorrect
@@ -377,6 +426,8 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
               : "border-rose-500/30 bg-rose-50 dark:bg-rose-950"
         }`}
       >
+        {/* La corrección puede crecer (gráfico de tonos): scrollea ella sola y el botón queda siempre a la vista */}
+        <div className="max-h-[45dvh] overflow-y-auto overscroll-contain">
         {checked && (
           <div className="mb-3 space-y-1">
             <p
@@ -408,8 +459,15 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
             )}
           </div>
         )}
+        {/* Acertaste: ahora decilo y se juzgan los tonos (opcional, no cambia el resultado) */}
+        {checked && isCorrect && !isMatch && canSpeak(ex.word) && (
+          <div className="mb-3">
+            <SpeakCheck key={`${index}-${ex.id}`} word={ex.word} />
+          </div>
+        )}
+        </div>
         <div className="flex gap-3">
-          {!checked && !isIntro && (
+          {!checked && (
             <button
               type="button"
               onClick={skip}
@@ -421,13 +479,13 @@ export const PracticeSession: React.FC<{ lessonNumber?: number }> = ({ lessonNum
           {!(isMatch && !checked) && (
             <button
               type="button"
-              disabled={!selected && !isIntro && !checked}
-              onClick={checked || isIntro ? next : check}
-              className={`flex-1 min-h-12 rounded-2xl font-extrabold uppercase tracking-wide text-white transition-transform active:scale-[0.98] disabled:bg-bg-tertiary disabled:text-text-muted ${
-                !checked ? "bg-teal-500" : isCorrect ? "bg-emerald-500" : "bg-rose-500"
+              disabled={!selected && !checked}
+              onClick={checked ? next : check}
+              className={`flex-1 min-h-12 rounded-2xl font-extrabold uppercase tracking-wide transition-transform active:scale-[0.98] disabled:bg-bg-tertiary disabled:text-text-muted ${
+                !checked ? "bg-foreground text-background" : isCorrect ? "bg-emerald-500 text-white" : "bg-rose-500 text-white"
               }`}
             >
-              {checked || isIntro ? "Continuar" : "Comprobar"}
+              {checked ? "Continuar" : "Comprobar"}
             </button>
           )}
         </div>

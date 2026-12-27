@@ -22,3 +22,4 @@ Shared backlog (versioned). Private personal tasks go in `TASKS.<you>.local.md`
 
 ## Future / ideas
 <!-- Features for later, not committed yet. -->
+- [ ] Notificaciones push de recordatorio (racha / repaso vencido del día) + seguimiento del progreso — necesita https, service worker y, en iPhone, la app instalada en la pantalla de inicio

@@ -3,6 +3,13 @@ import { ImageResponse } from "next/og";
 export const size = { width: 512, height: 512 };
 export const contentType = "image/png";
 
+/** Sombras sin desenfoque alrededor del caracter: hacen de trazo grueso. */
+const ring = (r: number) =>
+  Array.from({ length: 16 }, (_, i) => {
+    const a = (i / 16) * 2 * Math.PI;
+    return `${(Math.cos(a) * r).toFixed(1)}px ${(Math.sin(a) * r).toFixed(1)}px 0 #fbbf24`;
+  }).join(", ");
+
 export default function Icon() {
   return new ImageResponse(
     (
@@ -13,8 +20,10 @@ export default function Icon() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "linear-gradient(135deg, #047857 0%, #2dd4bf 100%)",
-          color: "white",
+          background: "#141821",
+          color: "#fbbf24",
+          // La fuente del render no tiene negrita para el 汉: se engrosa con un contorno del mismo color.
+          textShadow: ring(7),
           fontSize: 320,
           fontWeight: 700,
         }}
